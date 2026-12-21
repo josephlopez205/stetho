@@ -2,52 +2,67 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useState } from "react";
+import Figure from "@/components/Figure";
 import { checkOrgan, denoise, toBlob, type OrganResult } from "@/lib/api";
 
-type State = { noisy: string; clean: string; before: OrganResult; after: OrganResult } | null;
+type State = { clean: string; noisy: string; denoised: string; calls: [OrganResult, OrganResult, OrganResult] } | null;
 
-/** Figure 3: add the denoiser's training noise to a slice, denoise it, and compare the calls. */
-export default function DenoiseFigure({ source, title = "Figure 3. Denoising" }: { source: Blob | null; title?: string }) {
+const reading = (r: OrganResult) => `${r.predicted.name} ${r.predicted.probability.toFixed(3)}`;
+
+/** Add the denoiser's training noise to a slice, denoise it, and compare the model's reading on
+ *  the clean, noisy and denoised versions. The noisy/denoised pair is a drag-to-compare wipe. */
+export default function DenoiseFigure({ source, n = 4 }: { source: Blob | null; n?: string | number }) {
   const [state, setState] = useState<State>(null);
   const [error, setError] = useState<string | null>(null);
-  const [split, setSplit] = useState(55);
+  const [wipe, setWipe] = useState(50);
 
   useEffect(() => {
     if (!source) return;
     let live = true;
-    setState(null);
+    setState(null); setError(null);
     (async () => {
       const d = await denoise(source, true);
       const [noisyBlob, cleanBlob] = await Promise.all([toBlob(d.noisy!), toBlob(d.denoised)]);
-      const [before, after] = await Promise.all([checkOrgan(noisyBlob), checkOrgan(cleanBlob)]);
-      if (live) setState({ noisy: d.noisy!, clean: d.denoised, before, after });
+      const [a, b, c] = await Promise.all([checkOrgan(source), checkOrgan(noisyBlob), checkOrgan(cleanBlob)]);
+      if (live) setState({ clean: d.input, noisy: d.noisy!, denoised: d.denoised, calls: [a, b, c] });
     })().catch((e: Error) => live && setError(e.message));
     return () => { live = false; };
   }, [source]);
 
+  if (error) return <p className="text-pen">The denoiser did not answer: {error}</p>;
+  if (!source) return <p className="font-serif text-[17px] italic text-muted">Choose a slice first.</p>;
+  if (!state) return <p className="font-serif text-[17px] italic text-muted">Adding noise and cleaning it up…</p>;
+
+  const [clean, noisy, den] = state.calls;
+  const same = noisy.predicted.name === den.predicted.name;
+  const backToClean = den.predicted.name === clean.predicted.name;
+  const liver = (r: OrganResult) => r.liver.probability.toFixed(3);
   return (
-    <figure className="m-0">
-      <figcaption className="font-serif text-[28px] leading-tight">{title}</figcaption>
-      <p className="mb-3 mt-1 text-[13px] text-muted">Training noise (uniform, 0 to 100) is added, then removed. Drag the rule to compare.</p>
-      {error && <p className="text-pen">{error}</p>}
-      {!state && !error && <p className="font-serif italic text-muted">{source ? "Developing the plates…" : "Choose a slice first."}</p>}
-      {state && (
-        <>
-          <div className="relative mx-auto aspect-square w-60 max-w-full">
-            <img src={state.noisy} alt="Slice with noise added" className="px absolute inset-0 h-full w-full" />
-            <img src={state.clean} alt="The same slice after denoising" className="px absolute inset-0 h-full w-full" style={{ clipPath: `inset(0 0 0 ${split}%)` }} />
-            <div aria-hidden="true" className="absolute -bottom-1.5 -top-1.5 w-0.5 bg-pen" style={{ left: `${split}%` }} />
+    <Figure n={n} caption={<>
+      The model reads the clean slice as {clean.predicted.name}, the noisy one as {noisy.predicted.name} and the denoised one as {den.predicted.name}.
+      {" "}{same ? "Denoising did not change the reading." : backToClean ? "Denoising recovered the clean reading." : "Denoising changed the reading, but not back to the clean one."}
+      {" "}p(liver): clean {liver(clean)}, noisy {liver(noisy)}, denoised {liver(den)}. The denoiser was trained only on this kind of added noise; on clean images it can make the reading worse.
+    </>}>
+      <div className="flex flex-wrap gap-5">
+        <div className="max-w-[240px] flex-[1_1_180px]">
+          <img src={state.clean} alt="The slice as uploaded" className="px block aspect-square w-full bg-viewer" />
+          <p className="mt-2 font-mono text-[13px]">a. clean · {reading(clean)}</p>
+        </div>
+        <div className="max-w-[340px] flex-[1_1_240px]">
+          <div className="relative aspect-square bg-viewer">
+            <img src={state.noisy} alt="With noise added" className="px absolute inset-0 h-full w-full" />
+            <img src={state.denoised} alt="After the denoiser" className="px absolute inset-0 h-full w-full" style={{ clipPath: `inset(0 ${100 - wipe}% 0 0)` }} />
+            <div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-paper" style={{ left: `${wipe}%` }} />
           </div>
-          <label className="mt-3 block text-[13px]">Noisy ← → denoised
-            <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(Number(e.target.value))} className="mt-1.5 block w-full accent-teal" />
+          <label className="mt-3 block">
+            <span className="sr-only">Compare denoised (left) and noisy (right)</span>
+            <input type="range" min={0} max={100} value={wipe} onChange={(e) => setWipe(Number(e.target.value))} className="block w-full accent-teal" />
           </label>
-          <p className="mt-2 font-serif text-base leading-snug">
-            Noisy, it reads as <strong>{state.before.predicted.name}</strong> ({state.before.predicted.probability.toFixed(2)}).
-            Denoised, it reads as <strong>{state.after.predicted.name}</strong> ({state.after.predicted.probability.toFixed(2)}).
-            {state.before.predicted.name === state.after.predicted.name ? " The call did not change." : " The call changed."}
+          <p className="mt-1 flex flex-wrap justify-between gap-x-3 font-mono text-[13px]">
+            <span>b. denoised · {reading(den)}</span><span>noisy · {reading(noisy)}</span>
           </p>
-        </>
-      )}
-    </figure>
+        </div>
+      </div>
+    </Figure>
   );
 }

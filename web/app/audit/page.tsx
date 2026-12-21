@@ -3,22 +3,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ConfusionGrid from "@/components/ConfusionGrid";
 import DenoiseFigure from "@/components/DenoiseFigure";
-import HeatOverlay from "@/components/HeatOverlay";
-import InkCircle from "@/components/InkCircle";
-import Kicker from "@/components/Kicker";
+import HeatOverlay, { heatSentence } from "@/components/HeatOverlay";
+import Kbd from "@/components/Kbd";
 import Notice from "@/components/Notice";
 import Plate from "@/components/Plate";
 import Readings from "@/components/Readings";
-import Trace from "@/components/Trace";
+import Trace, { QUERY } from "@/components/Trace";
 import {
-  auditFiles, auditZip, explain, ORGANS, PLANTED, sampleBatch, toBlob,
+  auditFiles, auditZip, explain, numberWord, ORGANS, PLANTED, sampleBatch, toBlob,
   type AuditResult, type AuditRow, type ExplainResult,
 } from "@/lib/api";
 import { Heartbeat } from "@/lib/heartbeat";
 import { useMeta } from "@/lib/useMeta";
 
 type Decision = { kind: "kept" | "amended"; label: string };
-const QUERY = 0.5;
+
+const button = "min-h-11 cursor-pointer rounded-[3px] px-4 text-[15px] disabled:cursor-default disabled:opacity-50";
+const outline = `${button} border border-ink bg-transparent text-ink`;
+const solid = `${button} border-0 bg-teal font-medium text-paper`;
 
 export default function AuditPage() {
   const { meta } = useMeta();
@@ -42,7 +44,7 @@ export default function AuditPage() {
 
   const rows = useMemo(() => result?.rows ?? [], [result]);
   const queries = rows.filter((r) => r.suspect_score > QUERY);
-  const queue = rows.filter((r) => (showAll || r.suspect_score > QUERY) && (!filter || (r.given_label === filter[0] && r.predicted_label === filter[1])));
+  const queue = rows.filter((r) => (showAll || filter || r.suspect_score > QUERY) && (!filter || (r.given_label === filter[0] && r.predicted_label === filter[1])));
   const cur = rows.find((r) => r.file === sel) ?? null;
   const done = queries.filter((r) => decisions[r.file]).length;
 
@@ -61,14 +63,14 @@ export default function AuditPage() {
     const labels = data.get("labels") as File | null;
     if (!labels || labels.size === 0) return setError("Add a labels.csv with the columns file and label.");
     const zip = picked.find((f) => f.name.toLowerCase().endsWith(".zip"));
-    if (zip) load(auditZip(zip, labels), `${zip.name} + ${labels.name}`, false);
-    else if (picked.length) load(auditFiles(picked, labels), `${picked.length} images + ${labels.name}`, false);
+    if (zip) load(auditZip(zip, labels), zip.name, false);
+    else if (picked.length) load(auditFiles(picked, labels), `${picked.length} images`, false);
     else setError("Choose a ZIP of slices, or the slices themselves.");
   }
 
   function tryDemo() {
     if (!meta) return;
-    load(sampleBatch(meta, PLANTED).then(({ files, labels }) => auditFiles(files, labels)), "the sample batch (validation slices, 4 labels swapped on purpose)", true);
+    load(sampleBatch(meta, PLANTED).then(({ files, labels }) => auditFiles(files, labels)), "sample_batch", true);
   }
 
   // Keep the amend choice on the model's reading for each newly selected slice.
@@ -145,102 +147,156 @@ export default function AuditPage() {
   }
 
   const pickByIndex = (index: number) => { const r = rows.find((x) => x.index === index); if (r) { setFilter(null); setSel(r.file); } };
+  const curHeat = cur ? heat[cur.file] : undefined;
 
   return (
-    <main className="mx-auto max-w-[1400px] px-4 pb-16 sm:px-8">
+    <main className="mx-auto max-w-[1360px] px-4 pb-16 sm:px-8">
       <div className="no-print">
-        <section className="flex flex-wrap items-end justify-between gap-6 border-b border-rule-strong py-8">
-          <div className="min-w-0 flex-[1_1_480px]">
-            <Kicker>Reviewer&apos;s workspace</Kicker>
-            <h1 className="mt-2 font-serif text-[clamp(36px,4.5vw,56px)] font-normal leading-none">Queries to the authors</h1>
-            <p className="mt-3 font-serif text-lg italic text-muted">
-              {result ? <>Report on <strong className="not-italic text-ink">{source}</strong>: {result.n_images} slices, {queries.length} queried.</> : "Submit a batch to begin, or try the sample batch."}
-            </p>
-          </div>
-          <form onSubmit={onSubmit} className="flex flex-[1_1_520px] flex-wrap items-end gap-3 border border-dashed border-[#A8A294] bg-sheet p-4">
-            <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-[13px]">ZIP of slices, or the images
-              <input name="images" type="file" multiple accept=".zip,.png,.jpg,.jpeg" className="text-sm file:mr-2 file:rounded file:border file:border-ink file:bg-paper file:px-2 file:py-1" />
-            </label>
-            <label className="flex min-w-[160px] flex-1 flex-col gap-1 text-[13px]">labels.csv (file, label)
-              <input name="labels" type="file" accept=".csv,text/csv" className="text-sm file:mr-2 file:rounded file:border file:border-ink file:bg-paper file:px-2 file:py-1" />
-            </label>
-            <button type="submit" disabled={busy} className="min-h-11 rounded bg-teal px-4 font-semibold text-sheet disabled:opacity-60">Submit for review</button>
-            <button type="button" onClick={tryDemo} disabled={busy || !meta} className="min-h-11 rounded border border-ink px-4 disabled:opacity-60">Try the sample batch</button>
-          </form>
-        </section>
+        {!result && (
+          <section aria-labelledby="start" className="flex flex-wrap items-end gap-x-16 gap-y-8 border-b border-rule pb-12 pt-12">
+            <div className="min-w-0 flex-[1_1_380px]">
+              <h1 id="start" className="m-0 font-serif text-[clamp(40px,5vw,64px)] font-normal leading-none">Review a batch</h1>
+              <p className="mb-0 mt-4 max-w-[46ch] text-[17px] leading-relaxed text-body">
+                Upload slices with the labels you have for them. Stetho ranks the labels it doubts, and you keep or amend each one. Nothing is stored.
+              </p>
+            </div>
+            <form onSubmit={onSubmit} className="flex flex-[1_1_560px] flex-wrap items-end gap-4 border border-dashed border-faint p-5">
+              <label className="flex min-w-[220px] flex-1 flex-col gap-1.5 text-[13px] text-muted">A ZIP of slices, or the images
+                <input name="images" type="file" multiple accept=".zip,.png,.jpg,.jpeg" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
+              </label>
+              <label className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-[13px] text-muted">labels.csv with columns file, label
+                <input name="labels" type="file" accept=".csv,text/csv" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
+              </label>
+              <div className="flex flex-wrap gap-2.5">
+                <button type="submit" disabled={busy} className={solid}>Review these labels</button>
+                <button type="button" onClick={tryDemo} disabled={busy || !meta} className={outline}>Try the sample batch</button>
+              </div>
+            </form>
+          </section>
+        )}
 
-        {error && <div className="mt-6"><Notice title="The submission was returned">{error}</Notice></div>}
-        {busy && <p className="py-10 text-center font-serif text-xl italic text-muted">Stetho is listening…</p>}
+        {error && <div className="mt-6"><Notice title="The batch was returned">{error}</Notice></div>}
+        {busy && <p className="py-12 font-serif text-[20px] italic text-muted">Scoring every slice…</p>}
 
         {result && !busy && (
           <>
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-5">
-              <span className="font-mono text-[13px]">{done} of {queries.length} queries answered</span>
-              <span className="h-1 w-36 bg-rule" aria-hidden="true"><span className="block h-full bg-teal transition-[width] duration-500" style={{ width: `${queries.length ? (done / queries.length) * 100 : 100}%` }} /></span>
-              <button type="button" onClick={toggleSound} aria-pressed={sound} className={`min-h-11 rounded border border-ink px-4 ${sound ? "bg-ink text-paper" : ""}`}>{sound ? "Stop the heartbeat" : "Hear the heartbeat"}</button>
-              <button type="button" onClick={() => window.print()} className="min-h-11 rounded border border-ink px-4">Print the review</button>
-              <button type="button" onClick={exportCsv} className="min-h-11 rounded bg-teal px-4 font-semibold text-sheet">Export corrected labels.csv</button>
-            </div>
+            <section aria-label="Batch" className="flex flex-wrap items-end gap-x-10 gap-y-4 border-b border-rule pb-5 pt-7">
+              <div className="min-w-0 flex-[1_1_360px]">
+                <h1 className="m-0 font-serif text-[36px] font-normal leading-tight">{source}</h1>
+                <p className="mb-0 mt-1.5 text-[15px] text-muted">
+                  {result.n_images} slices{demo && ` from validation, ${numberWord(Object.keys(PLANTED).length)} labels swapped on purpose`}. {queries.length} queried, {rows.length - queries.length} left alone.
+                  {" "}<button type="button" onClick={() => setResult(null)} className="cursor-pointer border-0 bg-transparent p-0 text-[15px] text-teal underline">Start another batch</button>
+                </p>
+              </div>
+              <div className="max-w-[360px] flex-[1_1_240px]">
+                <p className="mb-2 mt-0 font-mono text-[13px]">{done} of {queries.length} decided</p>
+                <div className="h-1 bg-rule" aria-hidden="true"><div className="h-1 bg-teal transition-[width] duration-300" style={{ width: `${queries.length ? (done / queries.length) * 100 : 100}%` }} /></div>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <button type="button" onClick={toggleSound} aria-pressed={sound} className={`${button} inline-flex items-center gap-2.5 border border-ink ${sound ? "bg-ink text-paper" : "bg-transparent text-ink"}`}>
+                  <span aria-hidden="true" className="inline-flex h-3.5 items-end gap-[2px]">
+                    {[8, 14, 10].map((h, i) => <span key={i} className={`w-[2px] bg-current ${sound ? "anim-beat" : ""}`} style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
+                  </span>
+                  {sound ? "Stop the heartbeat" : "Play the batch"}
+                </button>
+                <button type="button" onClick={() => window.print()} className={outline}>Print the review</button>
+                <button type="button" onClick={exportCsv} className={solid}>Export labels.csv</button>
+              </div>
+            </section>
 
-            <section className="pt-4"><Trace rows={rows} selected={cur?.index ?? null} beat={beat} onPick={pickByIndex} /></section>
+            <section aria-labelledby="trace" className="pt-5">
+              <h2 id="trace" className="mb-2.5 mt-0 font-mono text-[13px] font-normal text-muted">The batch as one trace, in upload order. Select a red bar to open that slice.{sound && " The teal ring follows the heartbeat."}</h2>
+              <Trace rows={rows} selected={cur?.index ?? null} beat={beat} onPick={pickByIndex} height={96} />
+            </section>
 
-            <div className="flex flex-wrap items-start gap-9 py-7">
-              <section aria-label="Queries" className="min-w-0 flex-[999_1_560px]">
-                <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-                  <h2 className="m-0 font-serif text-[32px] font-normal">{showAll ? "Every slice, loudest first" : "Queries, loudest first"}</h2>
-                  <div className="flex flex-wrap gap-2">
-                    {filter && <button type="button" onClick={() => setFilter(null)} className="min-h-9 border border-pen px-3 font-mono text-[13px] text-pen">Only {filter[0]} → {filter[1]} · clear</button>}
-                    <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-9 border border-ink px-3 text-[13px]">{showAll ? "Queries only" : `Show all ${rows.length}`}</button>
-                  </div>
+            <div className="flex flex-wrap items-start gap-8 pt-6">
+              <section aria-labelledby="queue" className="min-w-0 flex-[1_1_300px]">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-ink pb-2">
+                  <h2 id="queue" className="m-0 font-serif text-[22px] font-normal">{showAll || filter ? "Slices, most doubtful first" : "Queries, most doubtful first"}</h2>
+                  <span className="flex gap-4 text-[14px]">
+                    {filter && <button type="button" onClick={() => setFilter(null)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">Clear filter</button>}
+                    {!filter && <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">{showAll ? "Queries only" : `Show all ${rows.length}`}</button>}
+                  </span>
                 </div>
-                <ol className="mt-4 list-none border-t border-ink p-0">
-                  {queue.map((r, k) => <QueueRow key={r.file} r={r} k={k} on={r.file === sel} d={decisions[r.file]} planted={demo && !!PLANTED[r.file]} onPick={() => setSel(r.file)} />)}
+                {filter && <p className="mb-0 mt-2 font-mono text-[13px] text-muted">Only {filter[0]} read as {filter[1]}</p>}
+                <ol className="m-0 list-none p-0">
+                  {queue.map((r) => <QueueRow key={r.file} r={r} on={r.file === sel} d={decisions[r.file]} planted={demo && !!PLANTED[r.file]} onPick={() => setSel(r.file)} />)}
                 </ol>
-                {!queue.length && <p className="font-serif italic text-muted">No slices match. {filter ? "Clear the filter." : "No label scored below 0.5: nothing to query."}</p>}
-                <p className="mt-4 text-[13px] text-muted">Keys: <kbd className="font-mono">K</kbd> keep · <kbd className="font-mono">R</kbd> amend · <kbd className="font-mono">U</kbd> undo · <kbd className="font-mono">↑ ↓</kbd> move.</p>
+                {!queue.length && <p className="font-serif italic text-muted">{filter ? "No slices match this filter." : "No label scored above 0.5, so nothing is queried."}</p>}
+                {!showAll && !filter && rows.length > queries.length && <p className="mb-0 mt-3 text-[13px] text-muted">{rows.length - queries.length} slices scored 0.5 or less and are not queried.</p>}
               </section>
 
               {cur && (
-                <aside aria-label="Plate" className="min-w-0 flex-[1_1_380px]">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2.5 border-t-2 border-ink pt-2.5">
-                    <p className="m-0 font-mono text-[13px]">PLATE Q{cur.rank} · {cur.file}</p>
-                    <button type="button" onClick={() => setHeatOn((v) => !v)} aria-pressed={heatOn} className={`min-h-9 border border-teal px-3 text-[13px] ${heatOn ? "bg-teal text-sheet" : "text-teal"}`}>Where it listened</button>
+                <section aria-label={`Slice ${cur.file}`} className="min-w-0 flex-[999_1_420px]">
+                  <div className="flex flex-col items-center gap-3.5 bg-viewer p-5">
+                    <Plate key={cur.file} src={cur.image} alt={`CT slice ${cur.file}, labelled ${cur.given_label}`}
+                      className="w-full max-w-[448px]" imgClassName={heatOn && curHeat && curHeat.max_drop > 0 ? "grayscale brightness-75" : ""}>
+                      {heatOn && curHeat && <HeatOverlay drops={curHeat.drops} />}
+                    </Plate>
+                    <div className="flex w-full max-w-[448px] flex-wrap items-center justify-between gap-2 font-mono text-[13px] text-[#C9CDCF]">
+                      <span>{cur.file} · 28 × 28</span>
+                      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                        <input type="checkbox" checked={heatOn} onChange={() => setHeatOn((v) => !v)} className="h-[18px] w-[18px] accent-pen" />
+                        Where it listened
+                      </label>
+                    </div>
                   </div>
-                  <Plate key={cur.file} src={cur.image} alt={`CT slice labelled ${cur.given_label}`} className="mx-auto mt-5 w-[320px] max-w-full">
-                    {heatOn && heat[cur.file] && <HeatOverlay drops={heat[cur.file].drops} />}
-                    <InkCircle width={1.4} delay={0.4} />
-                  </Plate>
-                  <p className="mt-3.5 font-serif text-base leading-snug">
-                    <strong>Plate Q{cur.rank}.</strong> Labelled <em>{cur.given_label}</em>, read as <strong>{cur.predicted_label}</strong>. {heatOn && "Red wash: covering that patch lowered the prediction most (an occlusion map)."}
+                  <p className="mb-0 mt-3 font-serif text-[17px] leading-normal">
+                    {!heatOn ? `The model reads ${cur.predicted_label} at ${cur.predicted_probability.toFixed(3)}.`
+                      : curHeat ? heatSentence(curHeat.predicted.name, curHeat.predicted.probability, curHeat.max_drop)
+                      : "Covering each patch in turn…"}
                   </p>
-                  <div className="mt-4"><Readings top={cur.top} /></div>
-                  <p className={`mt-2.5 font-mono text-[13px] ${cur.liver_flag ? "text-pen" : "text-muted"}`}>
-                    Liver flag {cur.liver_flag ? "on" : "off"}: p(liver) {cur.liver_probability.toFixed(3)}{meta && ` (threshold ${meta.organ.liver_threshold.toFixed(3)})`}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => decide("kept")} className="min-h-12 flex-[1_1_130px] border border-ink"><kbd className="font-mono">K</kbd> Stet: keep {cur.given_label}</button>
-                    <button type="button" onClick={() => decide("amended")} className="min-h-12 flex-[1_1_130px] bg-pen font-semibold text-sheet"><kbd className="font-mono">R</kbd> Amend to {amendTo}</button>
-                    <button type="button" onClick={undo} disabled={!history.length} className="min-h-12 border border-ink px-3.5 disabled:opacity-50"><kbd className="font-mono">U</kbd> Undo</button>
+                  <button type="button" onClick={() => toBlob(cur.image).then(setDenoiseSource)} className="mt-2 min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[14px] text-teal underline">Use this slice in the denoising figure</button>
+                </section>
+              )}
+
+              {cur && (
+                <section aria-labelledby="decision" className="min-w-0 flex-[1_1_300px]">
+                  <h2 id="decision" className="m-0 border-b-2 border-ink pb-2 font-serif text-[22px] font-normal">Decision</h2>
+                  <dl className="mb-0 mt-3.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
+                    <dt className="text-muted">Given</dt><dd className="m-0">{cur.given_label}</dd>
+                    <dt className="text-muted">Suspect</dt><dd className={`m-0 font-mono ${cur.suspect_score > QUERY ? "text-pen" : ""}`}>{cur.suspect_score.toFixed(3)}</dd>
+                    <dt className="text-muted">Liver screen</dt>
+                    <dd className="m-0">{cur.liver_flag ? "Flagged" : "Not flagged"}, p(liver) {cur.liver_probability.toFixed(3)}{meta && <span className="text-muted"> (threshold {meta.organ.liver_threshold.toFixed(3)})</span>}</dd>
+                  </dl>
+                  <div className="mt-5"><Readings top={cur.top} /></div>
+                  <div className="mt-5 flex flex-col gap-2.5">
+                    <button type="button" onClick={() => decide("kept")} className={`${outline} flex min-h-12 items-center justify-between text-[16px]`}>Keep {cur.given_label}<Kbd>K</Kbd></button>
+                    <div className="flex gap-2">
+                      <label htmlFor="amend-to" className="sr-only">Amend to</label>
+                      <select id="amend-to" value={amendTo} onChange={(e) => setAmendTo(e.target.value)} className="min-h-12 min-w-0 flex-auto rounded-[3px] border border-ink bg-sheet px-2.5 text-[15px]">
+                        {ORGANS.map((o) => <option key={o}>{o}</option>)}
+                      </select>
+                      <button type="button" onClick={() => decide("amended")} className={`${button} inline-flex min-h-12 items-center gap-2.5 border-0 bg-pen text-[16px] font-medium text-sheet`}>Amend <Kbd light>R</Kbd></button>
+                    </div>
+                    <button type="button" onClick={undo} disabled={!history.length} className={`${button} flex items-center justify-between border-0 bg-transparent text-ink`}>Undo last decision<Kbd>U</Kbd></button>
                   </div>
-                  <label className="mt-2 flex items-center gap-2 text-[13px]">Amend to
-                    <select value={amendTo} onChange={(e) => setAmendTo(e.target.value)} className="min-h-9 border border-ink bg-sheet px-2">
-                      {ORGANS.map((o) => <option key={o}>{o}</option>)}
-                    </select>
-                  </label>
-                  <button type="button" onClick={() => toBlob(cur.image).then(setDenoiseSource)} className="mt-3 text-[13px] text-teal underline">Use this slice in Figure 3 (denoising)</button>
-                </aside>
+                  <p className="mb-0 mt-4 text-[13px] leading-normal text-muted"><Kbd>↑</Kbd> <Kbd>↓</Kbd> move through the list. Decisions stay in this tab until you export them.</p>
+                </section>
               )}
             </div>
 
-            <section className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-9 border-t-2 border-ink pt-4">
-              <ConfusionGrid rows={rows} onFilter={(g, p) => { setFilter([g, p]); setShowAll(true); const f = rows.find((r) => r.given_label === g && r.predicted_label === p); if (f) setSel(f.file); }} />
-              <DenoiseFigure source={denoiseSource} />
-              <article className="rotate-[.8deg] bg-sheet p-6 shadow-[0_1px_0_var(--color-rule),0_18px_40px_rgba(21,24,26,.12)]">
-                <p className="m-0 font-mono text-xs text-muted">PRINTED REVIEW · PREVIEW</p>
-                <h2 className="mb-2.5 mt-2 font-serif text-[26px] font-normal">Decision letter</h2>
-                <p className="m-0 font-serif text-[17px] leading-normal">{rows.length} slices reviewed, {queries.length} queried, {done} answered. Use “Print the review” for the full letter with every decision and limitation. Not for clinical use.</p>
-                <p className="mt-3.5 font-hand text-[26px] text-pen">{done === queries.length ? "Accept with corrections." : "Revisions in progress."}</p>
-              </article>
+            <section aria-labelledby="cm" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
+              <div className="flex-[1_1_280px]">
+                <h2 id="cm" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Given against read</h2>
+                <p className="m-0 text-[15px] leading-relaxed text-body">Rows are the labels you supplied, columns what the model reads. The diagonal agrees. Select a red cell to list only those slices.</p>
+              </div>
+              <div className="min-w-0 flex-[999_1_480px]">
+                <ConfusionGrid rows={rows} active={filter} onFilter={(g, p) => {
+                  const on = filter?.[0] === g && filter?.[1] === p;
+                  setFilter(on ? null : [g, p]);
+                  const f = rows.find((r) => r.given_label === g && r.predicted_label === p);
+                  if (!on && f) setSel(f.file);
+                }} />
+              </div>
+            </section>
+
+            <section aria-labelledby="dn" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
+              <div className="flex-[1_1_280px]">
+                <h2 id="dn" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Does denoising change the reading?</h2>
+                <p className="m-0 text-[15px] leading-relaxed text-body">Noise like the denoiser&apos;s training noise is added to the selected slice, then removed. Drag across the plate to compare.</p>
+              </div>
+              <div className="min-w-0 flex-[999_1_480px]"><DenoiseFigure source={denoiseSource} n={1} /></div>
             </section>
           </>
         )}
@@ -251,21 +307,23 @@ export default function AuditPage() {
   );
 }
 
-function QueueRow({ r, k, on, d, planted, onPick }: { r: AuditRow; k: number; on: boolean; d?: Decision; planted: boolean; onPick: () => void }) {
-  const status = d ? (d.kind === "kept" ? "stet" : `amended → ${d.label}`) : r.suspect_score > QUERY ? "open" : "no query";
+function QueueRow({ r, on, d, planted, onPick }: { r: AuditRow; on: boolean; d?: Decision; planted: boolean; onPick: () => void }) {
+  const queried = r.suspect_score > QUERY;
+  const status = d ? (d.kind === "kept" ? `Kept as ${d.label}` : `Amended to ${d.label}`) : queried ? "Waiting" : "Not queried";
   return (
-    <li className="anim-rise border-b border-rule" style={{ animationDelay: `${Math.min(k, 12) * 0.05}s` }}>
+    <li className="border-b border-rule">
       <button type="button" onClick={onPick} aria-current={on ? "true" : undefined}
-        className={`grid w-full grid-cols-[52px_56px_minmax(0,1fr)] items-center gap-3.5 px-2.5 py-3 text-left sm:grid-cols-[64px_64px_minmax(0,1fr)_150px] ${on ? "bg-[#EDE7DA]" : "hover:bg-[#F1EDE4]"}`}>
-        <span className="font-hand text-[30px] font-bold text-pen">Q{r.rank}.</span>
+        className={`grid w-full cursor-pointer grid-cols-[24px_48px_minmax(0,1fr)_auto] items-center gap-3 border-0 px-2 py-2.5 text-left text-ink ${on ? "bg-select" : "bg-transparent hover:bg-select/50"}`}>
+        <span className="font-mono text-[13px] text-muted">{r.rank}</span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={r.image} alt="" className="px h-14 w-14 sm:h-16 sm:w-16" />
-        <span className="min-w-0 font-serif text-[18px] leading-snug">
-          Labelled <em>{r.given_label}</em>, but it reads as <strong>{r.predicted_label}</strong> ({r.predicted_probability.toFixed(2)}).{" "}
-          <span className="font-mono text-[13px] text-muted">suspect {r.suspect_score.toFixed(2)}</span>
-          {planted && <span className="ml-2 font-hand text-xl text-pen">(planted)</span>}
+        <img src={r.image} alt="" className="px block h-12 w-12 bg-viewer" />
+        <span className="min-w-0">
+          <span className="block text-[15px]">{r.given_label} <span className="text-muted">reads</span> {r.predicted_label}</span>
+          <span className={`block text-[13px] ${d?.kind === "amended" ? "text-pen" : d ? "text-ink" : "text-muted"}`}>
+            {status}{planted && <span className="font-mono text-muted"> · planted</span>}
+          </span>
         </span>
-        <span className={`col-span-3 justify-self-start border px-2 py-1 font-mono text-xs sm:col-span-1 sm:justify-self-end ${d?.kind === "amended" ? "border-pen text-pen" : d ? "border-teal text-teal" : "border-[#A8A294] text-muted"}`}>{status}</span>
+        <span className={`font-mono text-[14px] ${queried ? "text-pen" : "text-muted"}`}>{r.suspect_score.toFixed(3)}</span>
       </button>
     </li>
   );
@@ -278,17 +336,17 @@ function PrintedReport({ rows, queries, decisions, source, caveats }: {
   const kept = queries.filter((r) => decisions[r.file]?.kind === "kept").length;
   return (
     <section className="print-only font-serif text-[12pt] text-ink">
-      <p className="font-mono text-[9pt]">STETHO · REVIEWER&apos;S REPORT · {new Date().toLocaleDateString()}</p>
-      <h1 className="text-[22pt] font-normal">Decision letter: {source}</h1>
+      <p className="font-mono text-[9pt]">STETHO · LABEL REVIEW · {new Date().toLocaleDateString()}</p>
+      <h1 className="text-[22pt] font-normal">Label review: {source}</h1>
       <p><strong>Not for clinical use.</strong> This report concerns dataset labels only.</p>
-      <p>{rows.length} slices reviewed. {queries.length} queried (suspect score above {QUERY}). {kept} kept, {amended} amended, {queries.length - kept - amended} unanswered.</p>
+      <p>{rows.length} slices scored. {queries.length} queried (suspect score above {QUERY}). {kept} kept, {amended} amended, {queries.length - kept - amended} not yet decided.</p>
       <table className="mt-3 w-full border-collapse text-[10pt]">
-        <thead><tr className="border-y border-ink"><th className="p-1 text-left">Q</th><th className="p-1 text-left">File</th><th className="p-1 text-left">Given</th><th className="p-1 text-left">Heard</th><th className="p-1 text-right">Suspect</th><th className="p-1 text-left">Decision</th></tr></thead>
+        <thead><tr className="border-y border-ink"><th className="p-1 text-left">Rank</th><th className="p-1 text-left">File</th><th className="p-1 text-left">Given</th><th className="p-1 text-left">Read</th><th className="p-1 text-right">Suspect</th><th className="p-1 text-left">Decision</th></tr></thead>
         <tbody>
           {queries.map((r) => (
             <tr key={r.file} className="border-b border-rule">
               <td className="p-1">{r.rank}</td><td className="p-1">{r.file}</td><td className="p-1">{r.given_label}</td><td className="p-1">{r.predicted_label}</td>
-              <td className="p-1 text-right">{r.suspect_score.toFixed(2)}</td><td className="p-1">{decisions[r.file] ? `${decisions[r.file].kind} (${decisions[r.file].label})` : "unanswered"}</td>
+              <td className="p-1 text-right">{r.suspect_score.toFixed(3)}</td><td className="p-1">{decisions[r.file] ? `${decisions[r.file].kind} (${decisions[r.file].label})` : "not decided"}</td>
             </tr>
           ))}
         </tbody>

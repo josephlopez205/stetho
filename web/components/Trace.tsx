@@ -1,39 +1,42 @@
 import type { AuditRow } from "@/lib/api";
 
-/** Figure 2: the batch as one ink trace in upload order. Spike height = suspect score.
- *  Suspect beats (score above 0.5) carry a red query number and can be clicked. */
-export default function Trace({ rows, selected, beat, onPick }: {
-  rows: AuditRow[]; selected: number | null; beat: number | null; onPick: (index: number) => void;
+export const QUERY = 0.5;
+
+/** The batch as one trace in upload order. Bar height is the suspect score; bars above the
+ *  dashed 0.5 line are queries, drawn in red and selectable when onPick is given. */
+export default function Trace({ rows, selected = null, beat = null, onPick, height = 120 }: {
+  rows: AuditRow[]; selected?: number | null; beat?: number | null;
+  onPick?: (index: number) => void; height?: number;
 }) {
   const ordered = [...rows].sort((a, b) => a.index - b.index);
-  const n = Math.max(ordered.length, 1);
-  const w = 1100 / n;
-  let d = "M0 96";
-  ordered.forEach((r, i) => {
-    const o = i * w;
-    d += ` L${o + w * 0.3} 96 L${o + w * 0.4} 101 L${o + w * 0.5} ${92 - 62 * Math.max(r.suspect_score, 0.1)} L${o + w * 0.6} 106 L${o + w * 0.7} 96 L${o + w} 96`;
-  });
   return (
-    <figure className="m-0">
-      <div className="relative h-[110px] border-b border-ink">
-        <svg viewBox="0 0 1100 110" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full">
-          <path d={d} fill="none" stroke="var(--color-ink)" strokeWidth={1.6} className="anim-ink"
-            style={{ ["--len" as string]: 2600, animationDuration: "3s" }} />
-        </svg>
-        <div className="absolute inset-0 flex">
-          {ordered.map((r, i) => {
-            const flag = r.suspect_score > 0.5;
-            const bg = beat === i ? "rgba(15,110,106,.16)" : selected === r.index ? "rgba(179,54,31,.08)" : "transparent";
-            return flag ? (
-              <button key={r.index} type="button" onClick={() => onPick(r.index)} aria-label={`Query ${r.rank}: ${r.file}`}
-                className="relative flex-1 cursor-pointer border-0" style={{ background: bg }}>
-                <span className="absolute left-1/2 top-0.5 -translate-x-1/2 font-hand text-[22px] font-bold text-pen">{r.rank}</span>
-              </button>
-            ) : <div key={r.index} className="flex-1" style={{ background: bg }} />;
-          })}
-        </div>
+    <div>
+      <div className="relative flex items-end gap-1 border-b border-ink" style={{ height }}>
+        <div aria-hidden="true" className="absolute inset-x-0 border-t border-dashed border-faint" style={{ bottom: height * QUERY }} />
+        <span aria-hidden="true" className="absolute right-0 font-mono text-[12px] text-muted" style={{ bottom: height * QUERY + 4 }}>0.5 query line</span>
+        {ordered.map((r, i) => {
+          const queried = r.suspect_score > QUERY;
+          const bar = (
+            <span className="block w-full origin-bottom transition-[outline] duration-200"
+              style={{
+                height: Math.max(2, r.suspect_score * height),
+                background: queried ? "var(--color-pen)" : "var(--color-faint)",
+                outline: selected === r.index ? "2px solid var(--color-ink)" : beat === i ? "2px solid var(--color-teal)" : "none",
+                outlineOffset: 2,
+              }} />
+          );
+          return queried && onPick ? (
+            <button key={r.index} type="button" onClick={() => onPick(r.index)} title={`${r.file}: ${r.suspect_score.toFixed(3)}`}
+              aria-label={`Open ${r.file}, labelled ${r.given_label}, suspect score ${r.suspect_score.toFixed(3)}`}
+              className="flex h-full flex-1 cursor-pointer items-end border-0 bg-transparent p-0">{bar}</button>
+          ) : (
+            <span key={r.index} title={`${r.file}: ${r.suspect_score.toFixed(3)}`} className="flex h-full flex-1 items-end">{bar}</span>
+          );
+        })}
       </div>
-      <figcaption className="mt-2 font-serif text-base"><strong>Figure 2.</strong> The batch as one trace, in upload order. Spike height is the suspect score; red numbers are queries (score above 0.5). Click one.</figcaption>
-    </figure>
+      <div className="mt-2 flex justify-between font-mono text-[12px] text-muted" aria-hidden="true">
+        <span>slice 1</span><span>slice {ordered.length}</span>
+      </div>
+    </div>
   );
 }

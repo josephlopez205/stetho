@@ -1,17 +1,17 @@
 import type { Reading } from "@/lib/api";
 
-/** Top predicted classes as inked bars. The first bar is in pen red. */
-export default function Readings({ top, caption = "Top three readings" }: { top: Reading[]; caption?: string }) {
+/** The top predicted classes as bars. The model's reading is teal, the runners-up grey. */
+export default function Readings({ top, caption = "The model reads" }: { top: Reading[]; caption?: string }) {
   return (
-    <div className="text-[15px]">
-      <p className="m-0 mb-1.5 font-mono text-xs uppercase">{caption}</p>
+    <div>
+      <p className="m-0 mb-2 text-[13px] text-muted">{caption}</p>
       {top.map((t, k) => (
-        <div key={t.name} className="grid grid-cols-[120px_minmax(0,1fr)_64px] items-center gap-2.5 border-t border-rule py-2">
+        <div key={t.name} className="mb-1.5 grid grid-cols-[112px_minmax(0,1fr)_52px] items-center gap-2.5 text-[14px]">
           <span>{t.name}</span>
-          <span className="h-2.5 bg-wash" aria-hidden="true">
-            <span className="anim-grow block h-full" style={{ width: `${Math.max(t.probability * 100, 1)}%`, background: k === 0 ? "var(--color-pen)" : "var(--color-teal)" }} />
+          <span className="h-2 bg-wash" aria-hidden="true">
+            <span className="anim-grow block h-full" style={{ width: `${Math.max(t.probability * 100, 0.5)}%`, background: k === 0 ? "var(--color-teal)" : "var(--color-faint)" }} />
           </span>
-          <span className="text-right font-mono">{t.probability.toFixed(3)}</span>
+          <span className="text-right font-mono text-[13px]">{t.probability.toFixed(3)}</span>
         </div>
       ))}
     </div>

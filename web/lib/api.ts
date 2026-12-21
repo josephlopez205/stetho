@@ -135,6 +135,14 @@ export async function sampleBatch(meta: Meta, plant: Record<string, string>) {
 
 export const fmt = (x: number | null | undefined, digits = 3) => (x == null ? "n/a" : x.toFixed(digits));
 
+const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+/** "four" for 4, digits above twelve. Capitalise with `cap` for the start of a sentence. */
+export function numberWord(n: number, cap = false) {
+  const w = WORDS[n] ?? String(n);
+  return cap ? w[0].toUpperCase() + w.slice(1) : w;
+}
+
 export function findMetric(meta: Meta, part: string, model: string) {
   return meta.metrics.find((m) => m.part === part && m.model === model);
 }
