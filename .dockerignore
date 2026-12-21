@@ -1,0 +1,11 @@
+# Allow-list: only what the image needs. Data, checkpoints and notebooks never enter it.
+*
+!app/
+!serve_models/
+!requirements-serve.txt
+!web/
+web/node_modules
+web/.next
+web/out
+**/__pycache__
+**/*.pyc

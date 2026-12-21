@@ -1,0 +1,9 @@
+{
+  "evaluated_at": "2026-12-15T07:15:52",
+  "models": [
+    "SVC (tuned)",
+    "Refined CNN, seed 42",
+    "Refined CNN, seed 43",
+    "Refined CNN, seed 44"
+  ]
+}

@@ -1,0 +1,320 @@
+{
+  "name": "Stetho",
+  "organ": {
+    "classes": [
+      "bladder",
+      "femur-left",
+      "femur-right",
+      "heart",
+      "kidney-left",
+      "kidney-right",
+      "liver",
+      "lung-left",
+      "lung-right",
+      "pancreas",
+      "spleen"
+    ],
+    "liver_index": 6,
+    "liver_threshold": 0.9969843029975891,
+    "liver_validation": {
+      "recall": 0.9506292352371732,
+      "precision": 1.0,
+      "target_recall": 0.95
+    }
+  },
+  "chest": {
+    "findings": [
+      "atelectasis",
+      "cardiomegaly",
+      "effusion",
+      "infiltration",
+      "mass",
+      "nodule",
+      "pneumonia",
+      "pneumothorax",
+      "consolidation",
+      "edema",
+      "emphysema",
+      "fibrosis",
+      "pleural",
+      "hernia"
+    ],
+    "thresholds": [
+      0.14941087971840586,
+      0.05562473332843911,
+      0.21667547869621492,
+      0.19837535891028082,
+      0.08051184704261163,
+      0.06919936906926485,
+      0.028640987813472747,
+      0.08508647731980498,
+      0.08571847220342986,
+      0.11021303157493167,
+      0.03489430173342021,
+      0.03574631810644452,
+      0.06226703061482737,
+      0.009684180491204775
+    ],
+    "threshold_note": "Per-finding F1-maximising thresholds, tuned on one half of the chest validation split."
+  },
+  "denoiser": {
+    "training_noise": "uniform integers 0 to 100, added and clipped to 255"
+  },
+  "metrics": [
+    {
+      "part": "G",
+      "model": "Refined CNN, seed 42 (final)",
+      "hyperparameters": "6 conv, batch norm, shifts/rotation/scale, LR schedule",
+      "data": "full train, scored on validation and test",
+      "metric": "accuracy",
+      "score": 0.9411492836234787,
+      "std": null,
+      "test_accuracy": 0.8634829564630442,
+      "test_ci_low": 0.8584205197435032,
+      "test_ci_high": 0.8685467994150072
+    },
+    {
+      "part": "G",
+      "model": "SVC (tuned) (final)",
+      "hyperparameters": "{'C': 10, 'gamma': 4.421864048254065e-07}",
+      "data": "full train, scored on validation and test",
+      "metric": "accuracy",
+      "score": 0.9587120628562625,
+      "std": null,
+      "test_accuracy": 0.8241646979412758,
+      "test_ci_low": 0.818483518956013,
+      "test_ci_high": 0.8297333783327708
+    },
+    {
+      "part": "F1",
+      "model": "CNN (full training split)",
+      "hyperparameters": "see notebook F",
+      "data": "half of validation",
+      "metric": "mean ROC AUC",
+      "score": 0.7302670604440961,
+      "std": null,
+      "test_accuracy": null,
+      "test_ci_low": null,
+      "test_ci_high": null
+    },
+    {
+      "part": "F2",
+      "model": "Autoencoder denoiser",
+      "hyperparameters": "10,000 training pairs",
+      "data": "2,000 validation images",
+      "metric": "PSNR (dB)",
+      "score": 18.744929024212823,
+      "std": null,
+      "test_accuracy": null,
+      "test_ci_low": null,
+      "test_ci_high": null
+    },
+    {
+      "part": "F2",
+      "model": "KNN denoiser",
+      "hyperparameters": "10,000 training pairs",
+      "data": "2,000 validation images",
+      "metric": "PSNR (dB)",
+      "score": 12.47027773355962,
+      "std": null,
+      "test_accuracy": null,
+      "test_ci_low": null,
+      "test_ci_high": null
+    }
+  ],
+  "published_baseline": {
+    "model": "ResNet-18 (28)",
+    "accuracy": 0.935,
+    "auc": 0.997,
+    "source": "MedMNIST v2 paper, Table 3"
+  },
+  "caveats": [
+    "Validation accuracy (0.941) is well above test accuracy (0.863), and the test accuracy is below the published ResNet-18 baseline (0.935).",
+    "Test slices from one CT scan are correlated, so the bootstrap interval is too narrow.",
+    "The validation split was used for early stopping, the liver threshold, the chest thresholds and the label-flip experiment, so numbers measured on it are optimistic.",
+    "The chest model is weak (mean ROC AUC about 0.73) and its output is experimental.",
+    "The denoiser was trained only on added uniform noise (0 to 100). On clean images it may make things worse.",
+    "Inputs should be 28x28 crops centred on the organ, like MedMNIST. Other images are outside what the models have seen."
+  ],
+  "samples": [
+    {
+      "file": "organ_00_0.png",
+      "dataset": "organ",
+      "label": "bladder"
+    },
+    {
+      "file": "organ_00_1.png",
+      "dataset": "organ",
+      "label": "bladder"
+    },
+    {
+      "file": "organ_01_0.png",
+      "dataset": "organ",
+      "label": "femur-left"
+    },
+    {
+      "file": "organ_01_1.png",
+      "dataset": "organ",
+      "label": "femur-left"
+    },
+    {
+      "file": "organ_02_0.png",
+      "dataset": "organ",
+      "label": "femur-right"
+    },
+    {
+      "file": "organ_02_1.png",
+      "dataset": "organ",
+      "label": "femur-right"
+    },
+    {
+      "file": "organ_03_0.png",
+      "dataset": "organ",
+      "label": "heart"
+    },
+    {
+      "file": "organ_03_1.png",
+      "dataset": "organ",
+      "label": "heart"
+    },
+    {
+      "file": "organ_04_0.png",
+      "dataset": "organ",
+      "label": "kidney-left"
+    },
+    {
+      "file": "organ_04_1.png",
+      "dataset": "organ",
+      "label": "kidney-left"
+    },
+    {
+      "file": "organ_05_0.png",
+      "dataset": "organ",
+      "label": "kidney-right"
+    },
+    {
+      "file": "organ_05_1.png",
+      "dataset": "organ",
+      "label": "kidney-right"
+    },
+    {
+      "file": "organ_06_0.png",
+      "dataset": "organ",
+      "label": "liver"
+    },
+    {
+      "file": "organ_06_1.png",
+      "dataset": "organ",
+      "label": "liver"
+    },
+    {
+      "file": "organ_07_0.png",
+      "dataset": "organ",
+      "label": "lung-left"
+    },
+    {
+      "file": "organ_07_1.png",
+      "dataset": "organ",
+      "label": "lung-left"
+    },
+    {
+      "file": "organ_08_0.png",
+      "dataset": "organ",
+      "label": "lung-right"
+    },
+    {
+      "file": "organ_08_1.png",
+      "dataset": "organ",
+      "label": "lung-right"
+    },
+    {
+      "file": "organ_09_0.png",
+      "dataset": "organ",
+      "label": "pancreas"
+    },
+    {
+      "file": "organ_09_1.png",
+      "dataset": "organ",
+      "label": "pancreas"
+    },
+    {
+      "file": "organ_10_0.png",
+      "dataset": "organ",
+      "label": "spleen"
+    },
+    {
+      "file": "organ_10_1.png",
+      "dataset": "organ",
+      "label": "spleen"
+    },
+    {
+      "file": "chest_00.png",
+      "dataset": "chest",
+      "findings": [
+        "infiltration"
+      ]
+    },
+    {
+      "file": "chest_01.png",
+      "dataset": "chest",
+      "findings": [
+        "consolidation"
+      ]
+    },
+    {
+      "file": "chest_02.png",
+      "dataset": "chest",
+      "findings": []
+    },
+    {
+      "file": "chest_03.png",
+      "dataset": "chest",
+      "findings": []
+    },
+    {
+      "file": "chest_04.png",
+      "dataset": "chest",
+      "findings": [
+        "mass"
+      ]
+    },
+    {
+      "file": "chest_05.png",
+      "dataset": "chest",
+      "findings": []
+    },
+    {
+      "file": "chest_06.png",
+      "dataset": "chest",
+      "findings": [
+        "effusion",
+        "emphysema"
+      ]
+    },
+    {
+      "file": "chest_07.png",
+      "dataset": "chest",
+      "findings": [
+        "effusion"
+      ]
+    }
+  ],
+  "label_flip_experiment": {
+    "flip_rate": 0.05,
+    "top_fraction": 0.1,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "recall_in_top": [
+      0.9907692307692307,
+      0.9907692307692307,
+      0.9938461538461538
+    ],
+    "mean": 0.9917948717948718,
+    "std": 0.001450475448587795,
+    "random_baseline": 0.1,
+    "description": "5% of validation labels flipped to a random other organ; share of them ranked in the top 10% by suspect score."
+  }
+}
