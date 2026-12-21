@@ -3,18 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ConfusionGrid from "@/components/ConfusionGrid";
 import DenoiseFigure from "@/components/DenoiseFigure";
-import HeatOverlay, { heatSentence } from "@/components/HeatOverlay";
+import Details from "@/components/Details";
+import HeatOverlay, { heatMethod, heatSentence } from "@/components/HeatOverlay";
 import Kbd from "@/components/Kbd";
 import Notice from "@/components/Notice";
 import Plate from "@/components/Plate";
 import Readings from "@/components/Readings";
-import Trace, { QUERY } from "@/components/Trace";
+import Trace from "@/components/Trace";
 import {
   auditFiles, auditZip, explain, numberWord, ORGANS, PLANTED, sampleBatch, toBlob,
   type AuditResult, type AuditRow, type ExplainResult,
 } from "@/lib/api";
 import { Heartbeat } from "@/lib/heartbeat";
 import { useMeta } from "@/lib/useMeta";
+import { band, organLower, organName, QUERY, STRONG, sure } from "@/lib/words";
 
 type Decision = { kind: "kept" | "amended"; label: string };
 
@@ -61,16 +63,16 @@ export default function AuditPage() {
     const data = new FormData(e.currentTarget);
     const picked = (data.getAll("images") as File[]).filter((f) => f.size > 0);
     const labels = data.get("labels") as File | null;
-    if (!labels || labels.size === 0) return setError("Add a labels.csv with the columns file and label.");
+    if (!labels || labels.size === 0) return setError("Add a spreadsheet (CSV) with the columns file and label.");
     const zip = picked.find((f) => f.name.toLowerCase().endsWith(".zip"));
     if (zip) load(auditZip(zip, labels), zip.name, false);
-    else if (picked.length) load(auditFiles(picked, labels), `${picked.length} images`, false);
-    else setError("Choose a ZIP of slices, or the slices themselves.");
+    else if (picked.length) load(auditFiles(picked, labels), "your upload", false);
+    else setError("Choose a ZIP of images, or the images themselves.");
   }
 
   function tryDemo() {
     if (!meta) return;
-    load(sampleBatch(meta, PLANTED).then(({ files, labels }) => auditFiles(files, labels)), "sample_batch", true);
+    load(sampleBatch(meta, PLANTED).then(({ files, labels }) => auditFiles(files, labels)), "the sample set", true);
   }
 
   // Keep the amend choice on the model's reading for each newly selected slice.
@@ -155,41 +157,43 @@ export default function AuditPage() {
         {!result && (
           <section aria-labelledby="start" className="flex flex-wrap items-end gap-x-16 gap-y-8 border-b border-rule pb-12 pt-12">
             <div className="min-w-0 flex-[1_1_380px]">
-              <h1 id="start" className="m-0 font-serif text-[clamp(40px,5vw,64px)] font-normal leading-none">Review a batch</h1>
+              <h1 id="start" className="m-0 font-serif text-[clamp(40px,5vw,64px)] font-normal leading-none">Review labels</h1>
               <p className="mb-0 mt-4 max-w-[46ch] text-[17px] leading-relaxed text-body">
-                Upload slices with the labels you have for them. Stetho ranks the labels it doubts, and you keep or amend each one. Nothing is stored.
+                Upload images with the labels your team gave them. Stetho lists the labels it disagrees with, strongest disagreement first, and you decide whether each one is right. Nothing is stored.
               </p>
             </div>
             <form onSubmit={onSubmit} className="flex flex-[1_1_560px] flex-wrap items-end gap-4 border border-dashed border-faint p-5">
-              <label className="flex min-w-[220px] flex-1 flex-col gap-1.5 text-[13px] text-muted">A ZIP of slices, or the images
+              <label className="flex min-w-[220px] flex-1 flex-col gap-1.5 text-[13px] text-muted">A ZIP of images, or the images themselves
                 <input name="images" type="file" multiple accept=".zip,.png,.jpg,.jpeg" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
               </label>
-              <label className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-[13px] text-muted">labels.csv with columns file, label
+              <label className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-[13px] text-muted">A spreadsheet (CSV) with columns file, label
                 <input name="labels" type="file" accept=".csv,text/csv" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
               </label>
               <div className="flex flex-wrap gap-2.5">
-                <button type="submit" disabled={busy} className={solid}>Review these labels</button>
-                <button type="button" onClick={tryDemo} disabled={busy || !meta} className={outline}>Try the sample batch</button>
+                <button type="submit" disabled={busy} className={solid}>Start the review</button>
+                <button type="button" onClick={tryDemo} disabled={busy || !meta} className={outline}>Try the sample set</button>
               </div>
             </form>
           </section>
         )}
 
-        {error && <div className="mt-6"><Notice title="The batch was returned">{error}</Notice></div>}
-        {busy && <p className="py-12 font-serif text-[20px] italic text-muted">Scoring every slice…</p>}
+        {error && <div className="mt-6"><Notice title="The images could not be read">{error}</Notice></div>}
+        {busy && <p className="py-12 font-serif text-[20px] italic text-muted">Reading every image…</p>}
 
         {result && !busy && (
           <>
-            <section aria-label="Batch" className="flex flex-wrap items-end gap-x-10 gap-y-4 border-b border-rule pb-5 pt-7">
+            <section aria-label="Image set" className="flex flex-wrap items-end gap-x-10 gap-y-4 border-b border-rule pb-5 pt-7">
               <div className="min-w-0 flex-[1_1_360px]">
-                <h1 className="m-0 font-serif text-[36px] font-normal leading-tight">{source}</h1>
+                <h1 className="m-0 font-serif text-[36px] font-normal leading-tight">
+                  Stetho disagrees with {queries.length} {queries.length === 1 ? "label" : "labels"}; the other {rows.length - queries.length} agree.
+                </h1>
                 <p className="mb-0 mt-1.5 text-[15px] text-muted">
-                  {result.n_images} slices{demo && ` from validation, ${numberWord(Object.keys(PLANTED).length)} labels swapped on purpose`}. {queries.length} queried, {rows.length - queries.length} left alone.
-                  {" "}<button type="button" onClick={() => setResult(null)} className="cursor-pointer border-0 bg-transparent p-0 text-[15px] text-teal underline">Start another batch</button>
+                  {result.n_images} images from {source}{demo && `, held back from training, with ${numberWord(Object.keys(PLANTED).length)} labels swapped on purpose`}.
+                  {" "}<button type="button" onClick={() => setResult(null)} className="cursor-pointer border-0 bg-transparent p-0 text-[15px] text-teal underline">Review another set</button>
                 </p>
               </div>
               <div className="max-w-[360px] flex-[1_1_240px]">
-                <p className="mb-2 mt-0 font-mono text-[13px]">{done} of {queries.length} decided</p>
+                <p className="mb-2 mt-0 text-[14px]">{done} of {queries.length} answered</p>
                 <div className="h-1 bg-rule" aria-hidden="true"><div className="h-1 bg-teal transition-[width] duration-300" style={{ width: `${queries.length ? (done / queries.length) * 100 : 100}%` }} /></div>
               </div>
               <div className="flex flex-wrap gap-2.5">
@@ -197,89 +201,99 @@ export default function AuditPage() {
                   <span aria-hidden="true" className="inline-flex h-3.5 items-end gap-[2px]">
                     {[8, 14, 10].map((h, i) => <span key={i} className={`w-[2px] bg-current ${sound ? "anim-beat" : ""}`} style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
                   </span>
-                  {sound ? "Stop the heartbeat" : "Play the batch"}
+                  {sound ? "Stop the sound" : "Play the batch"}
                 </button>
-                <button type="button" onClick={() => window.print()} className={outline}>Print the review</button>
-                <button type="button" onClick={exportCsv} className={solid}>Export labels.csv</button>
+                <button type="button" onClick={() => window.print()} className={outline}>Print a summary</button>
+                <button type="button" onClick={exportCsv} className={solid}>Download corrected labels</button>
               </div>
             </section>
 
             <section aria-labelledby="trace" className="pt-5">
-              <h2 id="trace" className="mb-2.5 mt-0 font-mono text-[13px] font-normal text-muted">The batch as one trace, in upload order. Select a red bar to open that slice.{sound && " The teal ring follows the heartbeat."}</h2>
+              <h2 id="trace" className="mb-2.5 mt-0 text-[14px] font-normal text-muted">The whole batch at a glance, in upload order. Taller bars mean stronger disagreement; select a red bar to open that image.{sound && " The teal ring follows the sound."}</h2>
               <Trace rows={rows} selected={cur?.index ?? null} beat={beat} onPick={pickByIndex} height={96} />
             </section>
 
             <div className="flex flex-wrap items-start gap-8 pt-6">
               <section aria-labelledby="queue" className="min-w-0 flex-[1_1_300px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-ink pb-2">
-                  <h2 id="queue" className="m-0 font-serif text-[22px] font-normal">{showAll || filter ? "Slices, most doubtful first" : "Queries, most doubtful first"}</h2>
+                  <h2 id="queue" className="m-0 font-serif text-[22px] font-normal">{showAll || filter ? "All images, strongest disagreement first" : "To check, strongest disagreement first"}</h2>
                   <span className="flex gap-4 text-[14px]">
                     {filter && <button type="button" onClick={() => setFilter(null)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">Clear filter</button>}
-                    {!filter && <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">{showAll ? "Queries only" : `Show all ${rows.length}`}</button>}
+                    {!filter && <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">{showAll ? "Flagged only" : `Show all ${rows.length}`}</button>}
                   </span>
                 </div>
-                {filter && <p className="mb-0 mt-2 font-mono text-[13px] text-muted">Only {filter[0]} read as {filter[1]}</p>}
+                {filter && <p className="mb-0 mt-2 text-[14px] text-muted">Only images labelled {organLower(filter[0])} that Stetho reads as {organLower(filter[1])}</p>}
                 <ol className="m-0 list-none p-0">
                   {queue.map((r) => <QueueRow key={r.file} r={r} on={r.file === sel} d={decisions[r.file]} planted={demo && !!PLANTED[r.file]} onPick={() => setSel(r.file)} />)}
                 </ol>
-                {!queue.length && <p className="font-serif italic text-muted">{filter ? "No slices match this filter." : "No label scored above 0.5, so nothing is queried."}</p>}
-                {!showAll && !filter && rows.length > queries.length && <p className="mb-0 mt-3 text-[13px] text-muted">{rows.length - queries.length} slices scored 0.5 or less and are not queried.</p>}
+                {!queue.length && <p className="font-serif italic text-muted">{filter ? "No images match this filter." : "Stetho agrees with every label, so nothing is flagged."}</p>}
+                {!showAll && !filter && rows.length > queries.length && <p className="mb-0 mt-3 text-[13px] text-muted">Stetho agrees with the other {rows.length - queries.length} labels.</p>}
               </section>
 
               {cur && (
-                <section aria-label={`Slice ${cur.file}`} className="min-w-0 flex-[999_1_420px]">
+                <section aria-label={`Image ${cur.file}`} className="min-w-0 flex-[999_1_420px]">
                   <div className="flex flex-col items-center gap-3.5 bg-viewer p-5">
-                    <Plate key={cur.file} src={cur.image} alt={`CT slice ${cur.file}, labelled ${cur.given_label}`}
+                    <Plate key={cur.file} src={cur.image} alt={`CT image ${cur.file}, labelled ${organLower(cur.given_label)}`}
                       className="w-full max-w-[448px]" imgClassName={heatOn && curHeat && curHeat.max_drop > 0 ? "grayscale brightness-75" : ""}>
                       {heatOn && curHeat && <HeatOverlay drops={curHeat.drops} />}
                     </Plate>
-                    <div className="flex w-full max-w-[448px] flex-wrap items-center justify-between gap-2 font-mono text-[13px] text-[#C9CDCF]">
-                      <span>{cur.file} · 28 × 28</span>
+                    <div className="flex w-full max-w-[448px] flex-wrap items-center justify-between gap-2 text-[13px] text-[#C9CDCF]">
+                      <span className="font-mono">{cur.file}</span>
                       <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
                         <input type="checkbox" checked={heatOn} onChange={() => setHeatOn((v) => !v)} className="h-[18px] w-[18px] accent-pen" />
-                        Where it listened
+                        Shade the regions Stetho relied on
                       </label>
                     </div>
                   </div>
                   <p className="mb-0 mt-3 font-serif text-[17px] leading-normal">
-                    {!heatOn ? `The model reads ${cur.predicted_label} at ${cur.predicted_probability.toFixed(3)}.`
+                    {!heatOn ? `Stetho reads ${organLower(cur.predicted_label)}, ${sure(cur.predicted_probability)}.`
                       : curHeat ? heatSentence(curHeat.predicted.name, curHeat.predicted.probability, curHeat.max_drop)
-                      : "Covering each patch in turn…"}
+                      : "Hiding each small square in turn…"}
                   </p>
-                  <button type="button" onClick={() => toBlob(cur.image).then(setDenoiseSource)} className="mt-2 min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[14px] text-teal underline">Use this slice in the denoising figure</button>
+                  <button type="button" onClick={() => toBlob(cur.image).then(setDenoiseSource)} className="mt-2 min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[14px] text-teal underline">Try noise reduction on this image</button>
                 </section>
               )}
 
               {cur && (
                 <section aria-labelledby="decision" className="min-w-0 flex-[1_1_300px]">
-                  <h2 id="decision" className="m-0 border-b-2 border-ink pb-2 font-serif text-[22px] font-normal">Decision</h2>
-                  <dl className="mb-0 mt-3.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
-                    <dt className="text-muted">Given</dt><dd className="m-0">{cur.given_label}</dd>
-                    <dt className="text-muted">Suspect</dt><dd className={`m-0 font-mono ${cur.suspect_score > QUERY ? "text-pen" : ""}`}>{cur.suspect_score.toFixed(3)}</dd>
-                    <dt className="text-muted">Liver screen</dt>
-                    <dd className="m-0">{cur.liver_flag ? "Flagged" : "Not flagged"}, p(liver) {cur.liver_probability.toFixed(3)}{meta && <span className="text-muted"> (threshold {meta.organ.liver_threshold.toFixed(3)})</span>}</dd>
-                  </dl>
-                  <div className="mt-5"><Readings top={cur.top} /></div>
+                  <h2 id="decision" className="m-0 border-b-2 border-ink pb-2 font-serif text-[22px] font-normal">Is the label right?</h2>
+                  <p className="mb-0 mt-3.5 text-[16px] leading-normal">
+                    Labelled <strong className="font-medium">{organLower(cur.given_label)}</strong>.{" "}
+                    {cur.suspect_score > QUERY
+                      ? <span className="text-pen">{band(cur.suspect_score)}: Stetho reads {organLower(cur.predicted_label)}, {sure(cur.predicted_probability)}.</span>
+                      : <span className="text-teal-deep">Stetho agrees.</span>}
+                  </p>
+                  <p className="mb-0 mt-2 text-[15px] text-body">Liver check: {cur.liver_flag ? "marked as liver" : "not marked as liver"}.</p>
+<div className="mt-5"><Readings top={cur.top} /></div>
                   <div className="mt-5 flex flex-col gap-2.5">
-                    <button type="button" onClick={() => decide("kept")} className={`${outline} flex min-h-12 items-center justify-between text-[16px]`}>Keep {cur.given_label}<Kbd>K</Kbd></button>
+                    <button type="button" onClick={() => decide("kept")} className={`${outline} flex min-h-12 items-center justify-between text-[16px]`}>Yes, keep {organLower(cur.given_label)}<Kbd>K</Kbd></button>
                     <div className="flex gap-2">
-                      <label htmlFor="amend-to" className="sr-only">Amend to</label>
+                      <label htmlFor="amend-to" className="sr-only">Change the label to</label>
                       <select id="amend-to" value={amendTo} onChange={(e) => setAmendTo(e.target.value)} className="min-h-12 min-w-0 flex-auto rounded-[3px] border border-ink bg-sheet px-2.5 text-[15px]">
-                        {ORGANS.map((o) => <option key={o}>{o}</option>)}
+                        {ORGANS.map((o) => <option key={o} value={o}>{organName(o)}</option>)}
                       </select>
-                      <button type="button" onClick={() => decide("amended")} className={`${button} inline-flex min-h-12 items-center gap-2.5 border-0 bg-pen text-[16px] font-medium text-sheet`}>Amend <Kbd light>R</Kbd></button>
+                      <button type="button" onClick={() => decide("amended")} className={`${button} inline-flex min-h-12 items-center gap-2.5 border-0 bg-pen text-[16px] font-medium text-sheet`}>No, change <Kbd light>R</Kbd></button>
                     </div>
-                    <button type="button" onClick={undo} disabled={!history.length} className={`${button} flex items-center justify-between border-0 bg-transparent text-ink`}>Undo last decision<Kbd>U</Kbd></button>
+                    <button type="button" onClick={undo} disabled={!history.length} className={`${button} flex items-center justify-between border-0 bg-transparent text-ink`}>Undo my last answer<Kbd>U</Kbd></button>
                   </div>
-                  <p className="mb-0 mt-4 text-[13px] leading-normal text-muted"><Kbd>↑</Kbd> <Kbd>↓</Kbd> move through the list. Decisions stay in this tab until you export them.</p>
+                  <p className="mb-0 mt-4 text-[13px] leading-normal text-muted"><Kbd>↑</Kbd> <Kbd>↓</Kbd> move through the list. Your answers stay in this tab until you download them.</p>
+                  <Details className="mt-5">
+                    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                      <dt className="text-muted">Disagreement score</dt><dd className="m-0 font-mono">{cur.suspect_score.toFixed(3)}</dd>
+                      <dt className="text-muted">p(given label)</dt><dd className="m-0 font-mono">{cur.given_probability.toFixed(3)}</dd>
+                      <dt className="text-muted">p(liver)</dt><dd className="m-0 font-mono">{cur.liver_probability.toFixed(3)}{meta && ` (marked at ≥ ${meta.organ.liver_threshold.toFixed(3)})`}</dd>
+                    </dl>
+                    <p className="mb-0 mt-2">The disagreement score is 1 − p(given label) from the CNN. Above {QUERY} the label is flagged; above {STRONG} the disagreement is called strong (a display choice, not a tuned threshold).</p>
+                    {curHeat && <p className="mb-0 mt-2">{heatMethod(curHeat.predicted.name, curHeat.max_drop)}</p>}
+                  </Details>
                 </section>
               )}
             </div>
 
             <section aria-labelledby="cm" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
               <div className="flex-[1_1_280px]">
-                <h2 id="cm" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Given against read</h2>
-                <p className="m-0 text-[15px] leading-relaxed text-body">Rows are the labels you supplied, columns what the model reads. The diagonal agrees. Select a red cell to list only those slices.</p>
+                <h2 id="cm" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Where your labels and Stetho differ</h2>
+                <p className="m-0 text-[15px] leading-relaxed text-body">Each row is a label your team gave; each column is what Stetho reads. Teal squares agree. Select a red square to list only those images.</p>
               </div>
               <div className="min-w-0 flex-[999_1_480px]">
                 <ConfusionGrid rows={rows} active={filter} onFilter={(g, p) => {
@@ -293,8 +307,8 @@ export default function AuditPage() {
 
             <section aria-labelledby="dn" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
               <div className="flex-[1_1_280px]">
-                <h2 id="dn" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Does denoising change the reading?</h2>
-                <p className="m-0 text-[15px] leading-relaxed text-body">Noise like the denoiser&apos;s training noise is added to the selected slice, then removed. Drag across the plate to compare.</p>
+                <h2 id="dn" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Does noise reduction change the reading?</h2>
+                <p className="m-0 text-[15px] leading-relaxed text-body">Grain is added to the selected image, then reduced again. Drag across the image to compare.</p>
               </div>
               <div className="min-w-0 flex-[999_1_480px]"><DenoiseFigure source={denoiseSource} n={1} /></div>
             </section>
@@ -308,22 +322,22 @@ export default function AuditPage() {
 }
 
 function QueueRow({ r, on, d, planted, onPick }: { r: AuditRow; on: boolean; d?: Decision; planted: boolean; onPick: () => void }) {
-  const queried = r.suspect_score > QUERY;
-  const status = d ? (d.kind === "kept" ? `Kept as ${d.label}` : `Amended to ${d.label}`) : queried ? "Waiting" : "Not queried";
+  const isFlagged = r.suspect_score > QUERY;
+  const status = d ? (d.kind === "kept" ? "kept" : `changed to ${organLower(d.label)}`) : isFlagged ? "not answered" : "";
   return (
     <li className="border-b border-rule">
       <button type="button" onClick={onPick} aria-current={on ? "true" : undefined}
-        className={`grid w-full cursor-pointer grid-cols-[24px_48px_minmax(0,1fr)_auto] items-center gap-3 border-0 px-2 py-2.5 text-left text-ink ${on ? "bg-select" : "bg-transparent hover:bg-select/50"}`}>
+        className={`grid w-full cursor-pointer grid-cols-[24px_48px_minmax(0,1fr)] items-center gap-3 border-0 px-2 py-2.5 text-left text-ink ${on ? "bg-select" : "bg-transparent hover:bg-select/50"}`}>
         <span className="font-mono text-[13px] text-muted">{r.rank}</span>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={r.image} alt="" className="px block h-12 w-12 bg-viewer" />
         <span className="min-w-0">
-          <span className="block text-[15px]">{r.given_label} <span className="text-muted">reads</span> {r.predicted_label}</span>
-          <span className={`block text-[13px] ${d?.kind === "amended" ? "text-pen" : d ? "text-ink" : "text-muted"}`}>
-            {status}{planted && <span className="font-mono text-muted"> · planted</span>}
+          <span className="block text-[15px]">Labelled {organLower(r.given_label)}</span>
+          <span className="block text-[14px] text-body">Stetho reads {organLower(r.predicted_label)}, {sure(r.predicted_probability)}</span>
+          <span className={`block text-[13px] ${d?.kind === "amended" ? "text-pen" : d ? "text-ink" : isFlagged ? "text-pen" : "text-muted"}`}>
+            {band(r.suspect_score)}{status && ` · ${status}`}{planted && <span className="text-muted"> · swapped on purpose</span>}
           </span>
         </span>
-        <span className={`font-mono text-[14px] ${queried ? "text-pen" : "text-muted"}`}>{r.suspect_score.toFixed(3)}</span>
       </button>
     </li>
   );
@@ -336,17 +350,17 @@ function PrintedReport({ rows, queries, decisions, source, caveats }: {
   const kept = queries.filter((r) => decisions[r.file]?.kind === "kept").length;
   return (
     <section className="print-only font-serif text-[12pt] text-ink">
-      <p className="font-mono text-[9pt]">STETHO · LABEL REVIEW · {new Date().toLocaleDateString()}</p>
+      <p className="font-mono text-[9pt]">STETHO · LABEL REVIEW SUMMARY · {new Date().toLocaleDateString()}</p>
       <h1 className="text-[22pt] font-normal">Label review: {source}</h1>
-      <p><strong>Not for clinical use.</strong> This report concerns dataset labels only.</p>
-      <p>{rows.length} slices scored. {queries.length} queried (suspect score above {QUERY}). {kept} kept, {amended} amended, {queries.length - kept - amended} not yet decided.</p>
+      <p><strong>Not for diagnosis or patient care.</strong> This summary concerns dataset labels only.</p>
+      <p>{rows.length} images read. Stetho disagreed with {queries.length} labels (disagreement score above {QUERY}). {kept} kept, {amended} changed, {queries.length - kept - amended} not yet answered.</p>
       <table className="mt-3 w-full border-collapse text-[10pt]">
-        <thead><tr className="border-y border-ink"><th className="p-1 text-left">Rank</th><th className="p-1 text-left">File</th><th className="p-1 text-left">Given</th><th className="p-1 text-left">Read</th><th className="p-1 text-right">Suspect</th><th className="p-1 text-left">Decision</th></tr></thead>
+        <thead><tr className="border-y border-ink"><th className="p-1 text-left">Rank</th><th className="p-1 text-left">File</th><th className="p-1 text-left">Given</th><th className="p-1 text-left">Read</th><th className="p-1 text-right">Score</th><th className="p-1 text-left">Disagreement</th><th className="p-1 text-left">Decision</th></tr></thead>
         <tbody>
           {queries.map((r) => (
             <tr key={r.file} className="border-b border-rule">
               <td className="p-1">{r.rank}</td><td className="p-1">{r.file}</td><td className="p-1">{r.given_label}</td><td className="p-1">{r.predicted_label}</td>
-              <td className="p-1 text-right">{r.suspect_score.toFixed(3)}</td><td className="p-1">{decisions[r.file] ? `${decisions[r.file].kind} (${decisions[r.file].label})` : "not decided"}</td>
+              <td className="p-1 text-right">{r.suspect_score.toFixed(3)}</td><td className="p-1">{band(r.suspect_score)}</td><td className="p-1">{decisions[r.file] ? `${decisions[r.file].kind} (${decisions[r.file].label})` : "not decided"}</td>
             </tr>
           ))}
         </tbody>

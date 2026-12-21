@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "components/Kbd.tsx"
+        ],
+        "createdAt": "2026-12-21T15:29:10.373Z",
+        "reason": "Claude triage: 2px bottom border on a 3px-radius <kbd> is the conventional keycap depth cue, not an accent border on a card"
+      }
+    ]
+  }
+}

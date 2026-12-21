@@ -4,9 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/audit/", label: "Review a batch" },
-  { href: "/check/", label: "Check one slice" },
-  { href: "/model-card/", label: "Model card" },
+  { href: "/audit/", label: "Review labels" },
+  { href: "/check/", label: "Check one image" },
+  { href: "/model-card/", label: "About the models" },
 ];
 
 export default function Masthead() {
@@ -26,7 +26,7 @@ export default function Masthead() {
             );
           })}
         </nav>
-        <p className="m-0 text-[13px] text-muted">Research demo. Not for clinical use.</p>
+        <p className="m-0 text-[13px] text-muted">For checking dataset labels. Not for diagnosis or patient care.</p>
       </div>
     </header>
   );

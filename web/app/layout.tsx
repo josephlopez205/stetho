@@ -8,8 +8,8 @@ const plexSans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600
 const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono" });
 
 export const metadata: Metadata = {
-  title: "Stetho: label review for CT organ datasets",
-  description: "Finds the labels in a small CT organ dataset that are most likely wrong. A course project. Not for clinical use.",
+  title: "Stetho: a second reader for CT image labels",
+  description: "Flags the labels in a CT image set that are most likely wrong, so your team checks those first. A course project. Not for diagnosis or patient care.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -21,9 +21,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="main">{children}</div>
         <footer className="no-print border-t border-ink">
           <div className="mx-auto flex max-w-[1200px] flex-wrap gap-x-8 gap-y-2 px-4 pb-10 pt-6 text-[13px] text-muted sm:px-8">
-            <span>Stetho is a graduate course project on MedMNIST v2 (OrganAMNIST and ChestMNIST).</span>
-            <span className="text-ink">Not for clinical use.</span>
-            <span>Uploads are read in memory and never stored.</span>
+            <span>Stetho is a graduate course project on the MedMNIST research datasets.</span>
+            <span className="text-ink">Not for diagnosis or patient care.</span>
+            <span>Images are read in memory and never stored.</span>
           </div>
         </footer>
       </body>
