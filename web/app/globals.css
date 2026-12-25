@@ -22,12 +22,58 @@
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
-html { background: var(--color-paper); color: var(--color-ink); }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-a { color: var(--color-teal); }
-a:hover { color: var(--color-teal-deep); }
-::selection { background: #F2D2C9; }
-:focus-visible { outline: 2px solid var(--color-teal); outline-offset: 2px; }
+/* Base styles live in the base layer. Unlayered rules beat every Tailwind utility, which made
+   `a { color }` override `text-paper` on link-styled buttons (teal text on a teal button). */
+@layer base {
+  html { background: var(--color-paper); color: var(--color-ink); }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  a {
+    color: var(--color-teal);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  a:hover { color: var(--color-teal-deep); text-decoration-thickness: 2px; }
+  ::selection { background: #F2D2C9; color: var(--color-ink); }
+  :focus-visible { outline: 2px solid var(--color-teal); outline-offset: 2px; }
+  /* On the near-black viewer a teal ring is too dark to see. */
+  .bg-viewer :focus-visible { outline-color: var(--color-paper); }
+}
+
+/* Buttons. One family, three weights; every one shows hover, press, focus and disabled. */
+@layer components {
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .625rem;
+    min-height: 2.75rem; padding-inline: 1rem; border-radius: 3px;
+    font-size: 15px; line-height: 1.25; text-decoration: none; cursor: pointer;
+    transition: background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out;
+  }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { cursor: default; opacity: .5; }
+
+  .btn-solid { border: 0; background: var(--color-teal); color: var(--color-paper); font-weight: 500; }
+  .btn-solid:hover:not(:disabled) { background: var(--color-teal-deep); color: var(--color-paper); }
+
+  .btn-ink { border: 0; background: var(--color-ink); color: var(--color-paper); font-weight: 500; }
+  .btn-ink:hover:not(:disabled) { background: #33383B; color: var(--color-paper); }
+
+  .btn-pen { border: 0; background: var(--color-pen); color: var(--color-sheet); font-weight: 500; }
+  .btn-pen:hover:not(:disabled) { background: var(--color-pen-deep); color: var(--color-sheet); }
+
+  .btn-outline { border: 1px solid var(--color-ink); background: transparent; color: var(--color-ink); }
+  .btn-outline:hover:not(:disabled) { background: var(--color-select); color: var(--color-ink); }
+  .btn-outline[aria-pressed="true"] { background: var(--color-ink); color: var(--color-paper); }
+
+  .btn-quiet { border: 0; background: transparent; color: var(--color-ink); }
+  .btn-quiet:hover:not(:disabled) { background: var(--color-select); }
+
+  /* An action that reads as a text link. */
+  .link-btn {
+    min-height: 2.75rem; padding: 0; border: 0; background: transparent; cursor: pointer;
+    color: var(--color-teal); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  }
+  .link-btn:hover { color: var(--color-teal-deep); text-decoration-thickness: 2px; }
+}
 
 .px { image-rendering: pixelated; }
 
@@ -47,7 +93,15 @@ a:hover { color: var(--color-teal-deep); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .btn:active:not(:disabled) { transform: none; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:focus-within { scroll-behavior: smooth; }
+}
+
+/* A file input wrapped in a label that also accepts dropped files. */
+.drop-target[data-over="true"] { border-color: var(--color-teal); border-style: solid; background: var(--color-teal-tint); }
 
 .print-only { display: none; }
 @media print {

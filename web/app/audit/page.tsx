@@ -15,17 +15,17 @@ import {
   type AuditResult, type AuditRow, type ExplainResult,
 } from "@/lib/api";
 import { Heartbeat } from "@/lib/heartbeat";
+import { setInputFiles, useFileDrop } from "@/lib/useFileDrop";
 import { useMeta } from "@/lib/useMeta";
 import { band, organLower, organName, QUERY, STRONG, sure } from "@/lib/words";
 
 type Decision = { kind: "kept" | "amended"; label: string };
 
-const button = "min-h-11 cursor-pointer rounded-[3px] px-4 text-[15px] disabled:cursor-default disabled:opacity-50";
-const outline = `${button} border border-ink bg-transparent text-ink`;
-const solid = `${button} border-0 bg-teal font-medium text-paper`;
+const outline = "btn btn-outline";
+const solid = "btn btn-solid";
 
 export default function AuditPage() {
-  const { meta } = useMeta();
+  const { meta, error: metaError } = useMeta();
   const [result, setResult] = useState<AuditResult | null>(null);
   const [source, setSource] = useState("");
   const [demo, setDemo] = useState(false);
@@ -43,6 +43,21 @@ export default function AuditPage() {
   const [beat, setBeat] = useState<number | null>(null);
   const heart = useRef<Heartbeat | null>(null);
   const [denoiseSource, setDenoiseSource] = useState<Blob | null>(null);
+  const [saved, setSaved] = useState(true); // false once there are answers not yet downloaded
+  const [announce, setAnnounce] = useState("");
+  const imagesInput = useRef<HTMLInputElement>(null);
+  const labelsInput = useRef<HTMLInputElement>(null);
+  const queueSection = useRef<HTMLElement>(null);
+  const viewerSection = useRef<HTMLElement>(null);
+  const denoiseHeading = useRef<HTMLHeadingElement>(null);
+  const drop = useFileDrop((files) => {
+    const csv = files.filter((f) => f.name.toLowerCase().endsWith(".csv"));
+    const images = files.filter((f) => /\.(zip|png|jpe?g)$/i.test(f.name));
+    setInputFiles(labelsInput.current, csv.slice(0, 1));
+    setInputFiles(imagesInput.current, images);
+    if (!csv.length && !images.length) setError("Drop a ZIP or PNG/JPEG images, and a CSV with the columns file and label.");
+    else setError(null);
+  });
 
   const rows = useMemo(() => result?.rows ?? [], [result]);
   const queries = rows.filter((r) => r.suspect_score > QUERY);
@@ -51,11 +66,13 @@ export default function AuditPage() {
   const done = queries.filter((r) => decisions[r.file]).length;
 
   function load(promise: Promise<AuditResult>, label: string, isDemo: boolean) {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setAnnounce("Reading every image…");
     promise.then((r) => {
-      setResult(r); setSource(label); setDemo(isDemo); setDecisions({}); setHistory([]); setFilter(null); setHeat({});
+      setResult(r); setSource(label); setDemo(isDemo); setDecisions({}); setHistory([]); setFilter(null); setHeat({}); setSaved(true);
       setSel(r.rows[0]?.file ?? null);
-    }).catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
+      const n = r.rows.filter((x) => x.suspect_score > QUERY).length;
+      setAnnounce(`Read ${r.n_images} images. Stetho disagrees with ${n} ${n === 1 ? "label" : "labels"}.`);
+    }).catch((e: Error) => { setError(e.message); setAnnounce(""); }).finally(() => setBusy(false));
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -97,6 +114,8 @@ export default function AuditPage() {
     const label = kind === "kept" ? cur.given_label : amendTo || cur.predicted_label;
     setDecisions((d) => ({ ...d, [cur.file]: { kind, label } }));
     setHistory((h) => [...h, cur.file]);
+    setSaved(false);
+    setAnnounce(kind === "kept" ? `Kept ${organLower(label)}.` : `Changed to ${organLower(label)}.`);
     const next = queue.find((r, i) => i > queue.findIndex((q) => q.file === cur.file) && !decisions[r.file]);
     if (next) setSel(next.file);
   }, [cur, amendTo, queue, decisions]);
@@ -107,6 +126,8 @@ export default function AuditPage() {
     setDecisions((d) => { const copy = { ...d }; delete copy[last]; return copy; });
     setHistory((h) => h.slice(0, -1));
     setSel(last);
+    setSaved(false);
+    setAnnounce(`Undid the answer for ${last}.`);
   }, [history]);
 
   useEffect(() => {
@@ -146,13 +167,50 @@ export default function AuditPage() {
     const a = Object.assign(document.createElement("a"), { href: url, download: "stetho_corrected_labels.csv" });
     a.click();
     URL.revokeObjectURL(url);
+    setSaved(true);
+    setAnnounce("Downloaded stetho_corrected_labels.csv.");
   }
 
   const pickByIndex = (index: number) => { const r = rows.find((x) => x.index === index); if (r) { setFilter(null); setSel(r.file); } };
   const curHeat = cur ? heat[cur.file] : undefined;
+  const unsaved = !saved && history.length > 0;
+
+  function startOver() {
+    if (unsaved && !window.confirm("Start a new review? Your answers have not been downloaded and will be lost.")) return;
+    setResult(null); setDecisions({}); setHistory([]); setSaved(true); setDenoiseSource(null);
+  }
+
+  /** Pick a row from the list. When the list and the viewer are stacked (narrow screens),
+   *  bring the viewer into view so the image and the answer buttons are on screen. */
+  function pickFromQueue(file: string) {
+    setSel(file);
+    const q = queueSection.current, v = viewerSection.current;
+    if (q && v && v.getBoundingClientRect().top >= q.getBoundingClientRect().bottom - 1) {
+      v.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function tryDenoise(image: string) {
+    toBlob(image).then((b) => {
+      setDenoiseSource(b);
+      requestAnimationFrame(() => {
+        denoiseHeading.current?.scrollIntoView({ block: "start" });
+        denoiseHeading.current?.focus({ preventScroll: true });
+      });
+    });
+  }
+
+  // Warn before the tab closes with answers that have not been downloaded.
+  useEffect(() => {
+    if (!unsaved) return;
+    const onLeave = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [unsaved]);
 
   return (
     <main className="mx-auto max-w-[1360px] px-4 pb-16 sm:px-8">
+      <p aria-live="polite" role="status" className="sr-only">{announce}</p>
       <div className="no-print">
         {!result && (
           <section aria-labelledby="start" className="flex flex-wrap items-end gap-x-16 gap-y-8 border-b border-rule pb-12 pt-12">
@@ -162,21 +220,24 @@ export default function AuditPage() {
                 Upload images with the labels your team gave them. Stetho lists the labels it disagrees with, strongest disagreement first, and you decide whether each one is right. Nothing is stored.
               </p>
             </div>
-            <form onSubmit={onSubmit} className="flex flex-[1_1_560px] flex-wrap items-end gap-4 border border-dashed border-faint p-5">
+            <form onSubmit={onSubmit} {...drop.props} className="drop-target flex flex-[1_1_560px] flex-wrap items-end gap-4 border border-dashed border-faint p-5 transition-colors">
+              <p className="m-0 w-full text-[14px] text-body">Choose both files below, or drop them here.</p>
               <label className="flex min-w-[220px] flex-1 flex-col gap-1.5 text-[13px] text-muted">A ZIP of images, or the images themselves
-                <input name="images" type="file" multiple accept=".zip,.png,.jpg,.jpeg" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
+                <input ref={imagesInput} name="images" type="file" multiple accept=".zip,.png,.jpg,.jpeg" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
               </label>
               <label className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-[13px] text-muted">A spreadsheet (CSV) with columns file, label
-                <input name="labels" type="file" accept=".csv,text/csv" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
+                <input ref={labelsInput} name="labels" type="file" accept=".csv,text/csv" className="text-[14px] text-ink file:mr-3 file:cursor-pointer file:rounded-[3px] file:border file:border-ink file:bg-transparent file:px-3 file:py-1.5" />
               </label>
               <div className="flex flex-wrap gap-2.5">
                 <button type="submit" disabled={busy} className={solid}>Start the review</button>
                 <button type="button" onClick={tryDemo} disabled={busy || !meta} className={outline}>Try the sample set</button>
               </div>
+              {!meta && !metaError && <p className="m-0 w-full text-[13px] text-muted">Loading the sample set…</p>}
             </form>
           </section>
         )}
 
+        {metaError && <div className="mt-6"><Notice title="The API is not answering">{metaError} The sample set and the review need it; try again once it is running.</Notice></div>}
         {error && <div className="mt-6"><Notice title="The images could not be read">{error}</Notice></div>}
         {busy && <p className="py-12 font-serif text-[20px] italic text-muted">Reading every image…</p>}
 
@@ -189,7 +250,7 @@ export default function AuditPage() {
                 </h1>
                 <p className="mb-0 mt-1.5 text-[15px] text-muted">
                   {result.n_images} images from {source}{demo && `, held back from training, with ${numberWord(Object.keys(PLANTED).length)} labels swapped on purpose`}.
-                  {" "}<button type="button" onClick={() => setResult(null)} className="cursor-pointer border-0 bg-transparent p-0 text-[15px] text-teal underline">Review another set</button>
+                  {" "}<button type="button" onClick={startOver} className="link-btn min-h-0 text-[15px]">Review another set</button>
                 </p>
               </div>
               <div className="max-w-[360px] flex-[1_1_240px]">
@@ -197,14 +258,14 @@ export default function AuditPage() {
                 <div className="h-1 bg-rule" aria-hidden="true"><div className="h-1 bg-teal transition-[width] duration-300" style={{ width: `${queries.length ? (done / queries.length) * 100 : 100}%` }} /></div>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                <button type="button" onClick={toggleSound} aria-pressed={sound} className={`${button} inline-flex items-center gap-2.5 border border-ink ${sound ? "bg-ink text-paper" : "bg-transparent text-ink"}`}>
+                <button type="button" onClick={toggleSound} aria-pressed={sound} className="btn btn-outline">
                   <span aria-hidden="true" className="inline-flex h-3.5 items-end gap-[2px]">
                     {[8, 14, 10].map((h, i) => <span key={i} className={`w-[2px] bg-current ${sound ? "anim-beat" : ""}`} style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
                   </span>
                   {sound ? "Stop the sound" : "Play the batch"}
                 </button>
                 <button type="button" onClick={() => window.print()} className={outline}>Print a summary</button>
-                <button type="button" onClick={exportCsv} className={solid}>Download corrected labels</button>
+                <button type="button" onClick={exportCsv} className={solid}>Download corrected labels{unsaved && <span className="sr-only"> (answers not yet downloaded)</span>}</button>
               </div>
             </section>
 
@@ -214,24 +275,24 @@ export default function AuditPage() {
             </section>
 
             <div className="flex flex-wrap items-start gap-8 pt-6">
-              <section aria-labelledby="queue" className="min-w-0 flex-[1_1_300px]">
+              <section ref={queueSection} aria-labelledby="queue" className="min-w-0 flex-[1_1_300px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-ink pb-2">
                   <h2 id="queue" className="m-0 font-serif text-[22px] font-normal">{showAll || filter ? "All images, strongest disagreement first" : "To check, strongest disagreement first"}</h2>
                   <span className="flex gap-4 text-[14px]">
-                    {filter && <button type="button" onClick={() => setFilter(null)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">Clear filter</button>}
-                    {!filter && <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-teal underline">{showAll ? "Flagged only" : `Show all ${rows.length}`}</button>}
+                    {filter && <button type="button" onClick={() => setFilter(null)} className="link-btn">Clear filter</button>}
+                    {!filter && <button type="button" onClick={() => setShowAll((v) => !v)} className="link-btn">{showAll ? "Flagged only" : `Show all ${rows.length}`}</button>}
                   </span>
                 </div>
                 {filter && <p className="mb-0 mt-2 text-[14px] text-muted">Only images labelled {organLower(filter[0])} that Stetho reads as {organLower(filter[1])}</p>}
                 <ol className="m-0 list-none p-0">
-                  {queue.map((r) => <QueueRow key={r.file} r={r} on={r.file === sel} d={decisions[r.file]} planted={demo && !!PLANTED[r.file]} onPick={() => setSel(r.file)} />)}
+                  {queue.map((r) => <QueueRow key={r.file} r={r} on={r.file === sel} d={decisions[r.file]} planted={demo && !!PLANTED[r.file]} onPick={() => pickFromQueue(r.file)} />)}
                 </ol>
                 {!queue.length && <p className="font-serif italic text-muted">{filter ? "No images match this filter." : "Stetho agrees with every label, so nothing is flagged."}</p>}
                 {!showAll && !filter && rows.length > queries.length && <p className="mb-0 mt-3 text-[13px] text-muted">Stetho agrees with the other {rows.length - queries.length} labels.</p>}
               </section>
 
               {cur && (
-                <section aria-label={`Image ${cur.file}`} className="min-w-0 flex-[999_1_420px]">
+                <section ref={viewerSection} aria-label={`Image ${cur.file}`} className="min-w-0 flex-[999_1_420px] scroll-mt-4">
                   <div className="flex flex-col items-center gap-3.5 bg-viewer p-5">
                     <Plate key={cur.file} src={cur.image} alt={`CT image ${cur.file}, labelled ${organLower(cur.given_label)}`}
                       className="w-full max-w-[448px]" imgClassName={heatOn && curHeat && curHeat.max_drop > 0 ? "grayscale brightness-75" : ""}>
@@ -250,12 +311,21 @@ export default function AuditPage() {
                       : curHeat ? heatSentence(curHeat.predicted.name, curHeat.predicted.probability, curHeat.max_drop)
                       : "Hiding each small square in turn…"}
                   </p>
-                  <button type="button" onClick={() => toBlob(cur.image).then(setDenoiseSource)} className="mt-2 min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[14px] text-teal underline">Try noise reduction on this image</button>
+                  <button type="button" onClick={() => tryDenoise(cur.image)} className="link-btn mt-2 text-[14px]">Try noise reduction on this image</button>
                 </section>
               )}
 
               {cur && (
                 <section aria-labelledby="decision" className="min-w-0 flex-[1_1_300px]">
+                  {queries.length > 0 && done === queries.length && (
+                    <div className="anim-fade mb-5 border-y border-teal py-3">
+                      <p className="m-0 text-[15px] font-medium text-teal-deep">All {queries.length} flagged {queries.length === 1 ? "image" : "images"} answered.</p>
+                      <p className="mb-3 mt-1 text-[14px] leading-normal text-body">
+                        {saved ? "Your corrected labels are downloaded. You can still change an answer and download again." : "Download the corrected labels to keep your answers; they are not saved anywhere else."}
+                      </p>
+                      <button type="button" onClick={exportCsv} className={saved ? outline : solid}>{saved ? "Download again" : "Download corrected labels"}</button>
+                    </div>
+                  )}
                   <h2 id="decision" className="m-0 border-b-2 border-ink pb-2 font-serif text-[22px] font-normal">Is the label right?</h2>
                   <p className="mb-0 mt-3.5 text-[16px] leading-normal">
                     Labelled <strong className="font-medium">{organLower(cur.given_label)}</strong>.{" "}
@@ -266,15 +336,15 @@ export default function AuditPage() {
                   <p className="mb-0 mt-2 text-[15px] text-body">Liver check: {cur.liver_flag ? "marked as liver" : "not marked as liver"}.</p>
 <div className="mt-5"><Readings top={cur.top} /></div>
                   <div className="mt-5 flex flex-col gap-2.5">
-                    <button type="button" onClick={() => decide("kept")} className={`${outline} flex min-h-12 items-center justify-between text-[16px]`}>Yes, keep {organLower(cur.given_label)}<Kbd>K</Kbd></button>
+                    <button type="button" onClick={() => decide("kept")} className="btn btn-outline min-h-12 justify-between text-[16px]">Yes, keep {organLower(cur.given_label)}<Kbd>K</Kbd></button>
                     <div className="flex gap-2">
                       <label htmlFor="amend-to" className="sr-only">Change the label to</label>
                       <select id="amend-to" value={amendTo} onChange={(e) => setAmendTo(e.target.value)} className="min-h-12 min-w-0 flex-auto rounded-[3px] border border-ink bg-sheet px-2.5 text-[15px]">
                         {ORGANS.map((o) => <option key={o} value={o}>{organName(o)}</option>)}
                       </select>
-                      <button type="button" onClick={() => decide("amended")} className={`${button} inline-flex min-h-12 items-center gap-2.5 border-0 bg-pen text-[16px] font-medium text-sheet`}>No, change <Kbd light>R</Kbd></button>
+                      <button type="button" onClick={() => decide("amended")} className="btn btn-pen min-h-12 text-[16px]">No, change <Kbd light>R</Kbd></button>
                     </div>
-                    <button type="button" onClick={undo} disabled={!history.length} className={`${button} flex items-center justify-between border-0 bg-transparent text-ink`}>Undo my last answer<Kbd>U</Kbd></button>
+                    <button type="button" onClick={undo} disabled={!history.length} className="btn btn-quiet justify-between">Undo my last answer<Kbd>U</Kbd></button>
                   </div>
                   <p className="mb-0 mt-4 text-[13px] leading-normal text-muted"><Kbd>↑</Kbd> <Kbd>↓</Kbd> move through the list. Your answers stay in this tab until you download them.</p>
                   <Details className="mt-5">
@@ -307,7 +377,7 @@ export default function AuditPage() {
 
             <section aria-labelledby="dn" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
               <div className="flex-[1_1_280px]">
-                <h2 id="dn" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Does noise reduction change the reading?</h2>
+                <h2 id="dn" ref={denoiseHeading} tabIndex={-1} className="mb-2.5 mt-0 scroll-mt-6 font-serif text-[26px] font-normal focus:outline-none">Does noise reduction change the reading?</h2>
                 <p className="m-0 text-[15px] leading-relaxed text-body">Grain is added to the selected image, then reduced again. Drag across the image to compare.</p>
               </div>
               <div className="min-w-0 flex-[999_1_480px]"><DenoiseFigure source={denoiseSource} n={1} /></div>

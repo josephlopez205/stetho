@@ -86,7 +86,9 @@ export default function Home() {
   const missRate = testAcc != null ? Math.round(100 - testAcc * 100) : null;
 
   let summary = "Tap an image to mark it.";
-  if (plates && revealed) {
+  if (!plates) {
+    summary = error || demoError ? "The sample images could not be loaded." : "Reading the sample images…";
+  } else if (revealed) {
     const ownLetters = ownErrors.map((p) => letter(plates.indexOf(p)).replace(".", "")).join(", ");
     const caught = queried.length - ownErrors.length;
     const swaps = caught === planted.length ? `all ${numberWord(caught)} swapped labels` : `${numberWord(caught)} of the ${numberWord(planted.length)} swapped labels`;
@@ -129,7 +131,7 @@ export default function Home() {
         {error && <div className="mt-8"><Notice title="The API is not answering">{error}</Notice></div>}
         {demoError && <div className="mt-8"><Notice title="The demo could not run">{demoError}</Notice></div>}
 
-        <ul className="mt-11 grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-7 p-0">
+        <ul aria-busy={!plates} aria-label={plates ? "Sample images" : "Loading the sample images"} className="mt-11 grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-7 p-0">
           {(plates ?? Array.from({ length: PLATES }, () => null)).map((p, i) => (
             <li key={p?.file ?? i}>
               {p ? (
@@ -163,10 +165,10 @@ export default function Home() {
         <div className="mt-9 flex flex-wrap items-start gap-x-10 gap-y-5">
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={() => setRevealed((v) => !v)} disabled={!plates}
-              className="min-h-12 cursor-pointer rounded-[3px] border-0 bg-ink px-6 text-[16px] font-medium text-paper disabled:opacity-50">
+              className="btn btn-ink min-h-12 px-6 text-[16px]">
               {revealed ? "Hide Stetho's flags" : "Show Stetho's flags"}
             </button>
-            <button type="button" onClick={() => setMarks({})} className="min-h-12 cursor-pointer rounded-[3px] border border-ink bg-transparent px-5 text-[16px]">Clear my marks</button>
+            <button type="button" onClick={() => setMarks({})} disabled={!marked.length} className="btn btn-outline min-h-12 px-5 text-[16px]">Clear my marks</button>
           </div>
           <p aria-live="polite" className="m-0 flex-[1_1_420px] font-serif text-[19px] leading-normal text-body">{summary}</p>
         </div>
@@ -317,7 +319,7 @@ export default function Home() {
 
       <section className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6 pb-24 pt-[72px]">
         <h2 className="m-0 max-w-[18ch] font-serif text-[clamp(36px,4.5vw,60px)] font-normal leading-[1.05]">Have a labelled image set to check?</h2>
-        <Link href="/audit/" className="inline-flex min-h-[52px] items-center rounded-[3px] bg-teal px-7 text-[17px] font-medium text-paper no-underline hover:bg-teal-deep hover:text-paper">Start a review</Link>
+        <Link href="/audit/" className="btn btn-solid min-h-[52px] px-7 text-[17px]">Start a review</Link>
       </section>
     </main>
   );

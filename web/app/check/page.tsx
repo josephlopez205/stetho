@@ -12,6 +12,7 @@ import {
   checkChest, checkOrgan, explain, findMetric, fmt, ORGANS, sampleUrl, toBlob,
   type ChestResult, type ExplainResult, type OrganResult, type Sample,
 } from "@/lib/api";
+import { useFileDrop } from "@/lib/useFileDrop";
 import { useMeta } from "@/lib/useMeta";
 import { band, findingName, organLower, organName, pct, QUERY, STRONG, sure } from "@/lib/words";
 
@@ -39,6 +40,12 @@ export default function CheckPage() {
     setGiven(sample?.dataset === "organ" ? sample.label ?? "" : "");
     setPreview((old) => { if (old?.startsWith("blob:")) URL.revokeObjectURL(old); return URL.createObjectURL(b); });
   }
+
+  const drop = useFileDrop((files) => {
+    const image = files.find((f) => /\.(png|jpe?g)$/i.test(f.name) || /^image\/(png|jpeg)$/.test(f.type));
+    if (image) choose(image);
+    else setError("Drop a PNG or JPEG image.");
+  });
 
   async function pickSample(s: Sample) {
     setMode(s.dataset);
@@ -71,7 +78,7 @@ export default function CheckPage() {
         <div role="group" aria-label="Kind of image" className="flex overflow-hidden rounded-[3px] border border-ink">
           {(["organ", "chest"] as Mode[]).map((m, i) => (
             <button key={m} type="button" onClick={() => switchMode(m)} aria-pressed={mode === m}
-              className={`min-h-11 cursor-pointer border-0 px-5 text-[15px] ${i ? "border-l border-l-ink" : ""} ${mode === m ? "bg-ink text-paper" : "bg-transparent text-ink"}`}>
+              className={`min-h-11 cursor-pointer border-0 px-5 text-[15px] transition-colors ${i ? "border-l border-l-ink" : ""} ${mode === m ? "bg-ink text-paper" : "bg-transparent text-ink hover:bg-select"}`}>
               {m === "organ" ? "Abdominal / chest CT" : "Chest X-ray (experimental)"}
             </button>
           ))}
@@ -82,8 +89,8 @@ export default function CheckPage() {
       <div className="flex flex-wrap items-start gap-x-16 gap-y-10 pt-9">
         <section aria-labelledby="input" className="min-w-0 flex-[1_1_320px]">
           <h2 id="input" className="mb-3.5 mt-0 font-serif text-[24px] font-normal">Your {mode === "organ" ? "CT image" : "X-ray"}</h2>
-          <label className="flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-1.5 border border-dashed border-faint p-5 text-center focus-within:outline-2 focus-within:outline-teal">
-            <span className="text-[16px]">Choose a PNG or JPEG <span className="text-teal underline">from your computer</span></span>
+          <label {...drop.props} className="drop-target flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-1.5 border border-dashed border-faint p-5 text-center transition-colors hover:border-ink focus-within:outline-2 focus-within:outline-teal">
+            <span className="text-[16px]">{drop.over ? "Drop the image to read it" : <>Drop a PNG or JPEG here, or <span className="text-teal underline underline-offset-[3px]">choose one from your computer</span></>}</span>
             <span className="text-[13px] text-muted">Up to 2 MB. Shrunk to 28 × 28 pixels in greyscale, so {mode === "organ" ? "a small crop centred on one organ" : "a whole frontal chest X-ray"} works best.</span>
             <input type="file" accept=".png,.jpg,.jpeg" className={hidden} onChange={(e) => e.target.files?.[0] && choose(e.target.files[0])} />
           </label>
@@ -92,7 +99,7 @@ export default function CheckPage() {
             {samples.map((s) => (
               <button key={s.file} type="button" onClick={() => pickSample(s)} aria-pressed={picked?.file === s.file}
                 aria-label={`Example ${s.file}, ${s.label ? `labelled ${organLower(s.label)}` : s.findings?.length ? `labelled with ${s.findings.map(findingName).join(", ").toLowerCase()}` : "no findings"}`}
-                className="aspect-square cursor-pointer border-0 bg-viewer p-0"
+                className="aspect-square cursor-pointer border-0 bg-viewer p-0 transition-opacity hover:opacity-80"
                 style={{ outline: picked?.file === s.file ? "2px solid var(--color-teal)" : undefined, outlineOffset: 2 }}>
                 <img src={sampleUrl(s.file)} alt="" className="px block h-full w-full" />
               </button>
@@ -115,6 +122,7 @@ export default function CheckPage() {
         <section aria-label="Reading" className="min-w-0 flex-[999_1_560px]">
           {error && <Notice title="The image could not be read">{error}</Notice>}
           {!blob && !error && <p className="m-0 font-serif text-[20px] italic text-muted">Choose {mode === "organ" ? "a CT image" : "an X-ray"} to see what Stetho reads.</p>}
+          <p aria-live="polite" role="status" className="sr-only">{busy ? "Reading the image…" : organ ? `Stetho reads ${organLower(organ.predicted.name)}, ${sure(organ.predicted.probability)}.` : chest ? "Findings ready." : ""}</p>
           {blob && busy && !organ && !chest && <p className="m-0 font-serif text-[20px] italic text-muted">Reading…</p>}
 
           {mode === "organ" && organ && preview && (
@@ -133,7 +141,7 @@ export default function CheckPage() {
               </figure>
               <div className="min-w-0 flex-[1_1_260px]">
                 {organ.given && organ.given.suspect_score > QUERY ? (
-                  <div className="mb-6 border-l-[3px] border-pen pl-4">
+                  <div className="mb-6 border-y border-pen py-3">
                     <p className="m-0 text-[15px] font-medium text-pen">Check this label</p>
                     <p className="mb-0 mt-1 font-serif text-[26px] leading-snug">
                       Labelled {organLower(organ.given.name)}, but Stetho reads {organLower(organ.predicted.name)}, {sure(organ.predicted.probability)}.
@@ -141,7 +149,7 @@ export default function CheckPage() {
                     <p className="mb-0 mt-1.5 text-[15px] text-body">{band(organ.given.suspect_score)}. It is {sure(organ.given.probability)} this is {organLower(organ.given.name)}.</p>
                   </div>
                 ) : organ.given ? (
-                  <div className="mb-6 border-l-[3px] border-teal pl-4">
+                  <div className="mb-6 border-y border-teal py-3">
                     <p className="m-0 text-[15px] font-medium text-teal-deep">Agrees</p>
                     <p className="mb-0 mt-1 font-serif text-[26px] leading-snug">Labelled {organLower(organ.given.name)}; Stetho reads {organLower(organ.predicted.name)}, {sure(organ.predicted.probability)}.</p>
                   </div>
