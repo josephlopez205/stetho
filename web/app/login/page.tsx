@@ -50,8 +50,7 @@ export default function LoginPage() {
           </p>
           <div className="mt-8 max-w-[46ch]">
             <Notice tone="ink" title="This is a demo sign-in">
-              Nothing you type is checked or sent anywhere, and signing in does not protect the tools or your uploads.
-              Do not use a real password. Images are still read in memory and never stored.
+              Nothing you type is checked or sent anywhere. Signing in does not protect the tools or your uploads, so do not use a real password.
             </Notice>
           </div>
         </section>

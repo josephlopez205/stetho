@@ -34,9 +34,10 @@ export default function CheckPage() {
   const [chest, setChest] = useState<ChestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showDenoise, setShowDenoise] = useState(false); // runs only when asked for
 
   function choose(b: Blob, sample: Sample | null = null) {
-    setBlob(b); setPicked(sample); setError(null);
+    setBlob(b); setPicked(sample); setError(null); setShowDenoise(false);
     setGiven(sample?.dataset === "organ" ? sample.label ?? "" : "");
     setPreview((old) => { if (old?.startsWith("blob:")) URL.revokeObjectURL(old); return URL.createObjectURL(b); });
   }
@@ -54,7 +55,7 @@ export default function CheckPage() {
 
   function switchMode(m: Mode) {
     if (m === mode) return;
-    setMode(m); setBlob(null); setPreview(null); setPicked(null); setOrgan(null); setHeat(null); setChest(null);
+    setMode(m); setBlob(null); setPreview(null); setPicked(null); setOrgan(null); setHeat(null); setChest(null); setShowDenoise(false);
   }
 
   useEffect(() => {
@@ -121,8 +122,8 @@ export default function CheckPage() {
 
         <section aria-label="Reading" className="min-w-0 flex-[999_1_560px]">
           {error && <Notice title="The image could not be read">{error}</Notice>}
-          {!blob && !error && <p className="m-0 font-serif text-[20px] italic text-muted">Choose {mode === "organ" ? "a CT image" : "an X-ray"} to see what Stetho reads.</p>}
-          <p aria-live="polite" role="status" className="sr-only">{busy ? "Reading the image…" : organ ? `Stetho reads ${organLower(organ.predicted.name)}, ${sure(organ.predicted.probability)}.` : chest ? "Findings ready." : ""}</p>
+          {!blob && !error && <p className="m-0 font-serif text-[20px] italic text-muted">Choose {mode === "organ" ? "a CT image" : "an X-ray"} to see what Stetho makes of it.</p>}
+          <p aria-live="polite" role="status" className="sr-only">{busy ? "Reading the image…" : organ ? `Stetho sees ${organLower(organ.predicted.name)}, ${sure(organ.predicted.probability)}.` : chest ? "Findings ready." : ""}</p>
           {blob && busy && !organ && !chest && <p className="m-0 font-serif text-[20px] italic text-muted">Reading…</p>}
 
           {mode === "organ" && organ && preview && (
@@ -144,18 +145,18 @@ export default function CheckPage() {
                   <div className="mb-6 border-y border-pen py-3">
                     <p className="m-0 text-[15px] font-medium text-pen">Check this label</p>
                     <p className="mb-0 mt-1 font-serif text-[26px] leading-snug">
-                      Labelled {organLower(organ.given.name)}, but Stetho reads {organLower(organ.predicted.name)}, {sure(organ.predicted.probability)}.
+                      Labelled {organLower(organ.given.name)}, but Stetho sees {organLower(organ.predicted.name)}, {sure(organ.predicted.probability)}.
                     </p>
                     <p className="mb-0 mt-1.5 text-[15px] text-body">{band(organ.given.suspect_score)}. It is {sure(organ.given.probability)} this is {organLower(organ.given.name)}.</p>
                   </div>
                 ) : organ.given ? (
                   <div className="mb-6 border-y border-teal py-3">
                     <p className="m-0 text-[15px] font-medium text-teal-deep">Agrees</p>
-                    <p className="mb-0 mt-1 font-serif text-[26px] leading-snug">Labelled {organLower(organ.given.name)}; Stetho reads {organLower(organ.predicted.name)}, {sure(organ.predicted.probability)}.</p>
+                    <p className="mb-0 mt-1 font-serif text-[26px] leading-snug">Labelled {organLower(organ.given.name)}, and Stetho sees {organLower(organ.predicted.name)}, {sure(organ.predicted.probability)}.</p>
                   </div>
                 ) : (
                   <div className="mb-6">
-                    <p className="m-0 text-[13px] text-muted">Stetho reads</p>
+                    <p className="m-0 text-[13px] text-muted">Stetho sees</p>
                     <p className="mb-0 mt-1 font-serif text-[44px] leading-none">{organName(organ.predicted.name)}</p>
                     <p className="mb-0 mt-1.5 text-[15px] text-body">{sure(organ.predicted.probability)}. Choose its label to see whether Stetho agrees.</p>
                   </div>
@@ -168,7 +169,7 @@ export default function CheckPage() {
                     {organ.given && <><dt className="text-muted">Disagreement score</dt><dd className="m-0 font-mono">{organ.given.suspect_score.toFixed(3)}</dd></>}
                     <dt className="text-muted">p(liver)</dt><dd className="m-0 font-mono">{organ.liver.probability.toFixed(3)} (marked at ≥ {organ.liver.threshold.toFixed(3)})</dd>
                   </dl>
-                  <p className="mb-0 mt-2">The disagreement score is 1 − p(label) from the CNN. Above {QUERY} the label is flagged; above {STRONG} the disagreement is called strong (a display choice, not a tuned threshold).</p>
+                  <p className="mb-0 mt-2">The disagreement score is 1 − p(label) from the CNN. Above {QUERY} the label is flagged. Above {STRONG} the disagreement is called strong, which is a display choice and not a tuned threshold.</p>
                   {heat && <p className="mb-0 mt-2">{heatMethod(heat.predicted.name, heat.max_drop)}</p>}
                 </Details>
               </div>
@@ -183,7 +184,7 @@ export default function CheckPage() {
               <div className="min-w-0 flex-[999_1_420px]">
                 <h2 className="mb-2 mt-0 font-serif text-[30px] font-normal leading-tight">Findings worth a second look</h2>
                 <p className="mb-5 mt-0 max-w-[62ch] text-[15px] leading-relaxed text-body">
-                  Experimental: the chest X-ray tool is weak. Each finding has its own suggested level; when Stetho&apos;s estimate is above it, the finding is suggested. Treat these as prompts to look again, never as findings.
+                  The chest X-ray tool is weak and experimental. A finding is suggested when Stetho&apos;s estimate is above that finding&apos;s level. A suggestion is a prompt to look at the X-ray again. It is not a finding.
                 </p>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-[15px]">
@@ -214,13 +215,25 @@ export default function CheckPage() {
         </section>
       </div>
 
-      {mode === "organ" && blob && (
-        <section aria-labelledby="dn" className="mt-[72px] flex flex-wrap items-start gap-x-16 gap-y-8 border-t border-rule pt-9">
-          <div className="flex-[1_1_300px]">
-            <h2 id="dn" className="mb-3.5 mt-0 font-serif text-[32px] font-normal leading-tight">Does noise reduction change the reading?</h2>
-            <p className="m-0 text-[16px] leading-relaxed text-body">Grain is added to this image, then the noise reduction tool tries to remove it. Drag across the image to compare.</p>
-          </div>
-          <div className="min-w-0 flex-[999_1_560px]"><DenoiseFigure source={blob} n={1} /></div>
+      {mode === "organ" && blob && organ && (
+        <section aria-labelledby="dn" className="mt-16 border-t border-rule pt-8">
+          {!showDenoise ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-4">
+              <div className="max-w-[60ch]">
+                <h2 id="dn" className="m-0 font-serif text-[24px] font-normal leading-tight">Does noise reduction change the answer?</h2>
+                <p className="mb-0 mt-1.5 text-[15px] leading-relaxed text-body">Add grain to this image, reduce it again, and compare what Stetho sees each time.</p>
+              </div>
+              <button type="button" onClick={() => setShowDenoise(true)} className="btn btn-outline">Run the comparison</button>
+            </div>
+          ) : (
+            <div className="anim-fade flex flex-wrap items-start gap-x-16 gap-y-8">
+              <div className="flex-[1_1_300px]">
+                <h2 id="dn" className="mb-3.5 mt-0 font-serif text-[28px] font-normal leading-tight">Does noise reduction change the answer?</h2>
+                <p className="m-0 text-[16px] leading-relaxed text-body">Grain is added to this image, then the noise reduction tool tries to remove it. Drag across the image to compare.</p>
+              </div>
+              <div className="min-w-0 flex-[999_1_560px]"><DenoiseFigure source={blob} n={1} /></div>
+            </div>
+          )}
         </section>
       )}
     </main>

@@ -21,7 +21,7 @@ export function heatSentence(name: string, _probability: number, maxDrop: number
   if (maxDrop <= 0.0005) {
     return `No shading: hiding any one small square leaves Stetho just as sure it sees ${organ}, so no single region decides this reading.`;
   }
-  return `Red squares are where hiding part of the image made Stetho less sure it sees ${organ}. If they sit on the organ, the disagreement deserves a look; if they sit on background or an edge, Stetho may simply be wrong.`;
+  return `Red squares show where hiding part of the image made Stetho less sure it sees ${organ}. Red on the organ means the answer rests on the organ itself, so a disagreement deserves a look. Red on the background or an edge suggests Stetho is wrong.`;
 }
 
 /** The exact method, for a "How this was worked out" panel. */

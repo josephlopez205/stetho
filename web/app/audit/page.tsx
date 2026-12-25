@@ -43,6 +43,7 @@ export default function AuditPage() {
   const [beat, setBeat] = useState<number | null>(null);
   const heart = useRef<Heartbeat | null>(null);
   const [denoiseSource, setDenoiseSource] = useState<Blob | null>(null);
+  const [more, setMore] = useState(false); // the secondary tools start closed
   const [saved, setSaved] = useState(true); // false once there are answers not yet downloaded
   const [announce, setAnnounce] = useState("");
   const imagesInput = useRef<HTMLInputElement>(null);
@@ -190,9 +191,15 @@ export default function AuditPage() {
     }
   }
 
+  function toggleMore(open = !more) {
+    if (!open && sound) { heart.current?.stop(); setSound(false); setBeat(null); }
+    setMore(open);
+  }
+
   function tryDenoise(image: string) {
     toBlob(image).then((b) => {
       setDenoiseSource(b);
+      setMore(true);
       requestAnimationFrame(() => {
         denoiseHeading.current?.scrollIntoView({ block: "start" });
         denoiseHeading.current?.focus({ preventScroll: true });
@@ -217,7 +224,7 @@ export default function AuditPage() {
             <div className="min-w-0 flex-[1_1_380px]">
               <h1 id="start" className="m-0 font-serif text-[clamp(40px,5vw,64px)] font-normal leading-none">Review labels</h1>
               <p className="mb-0 mt-4 max-w-[46ch] text-[17px] leading-relaxed text-body">
-                Upload images with the labels your team gave them. Stetho lists the labels it disagrees with, strongest disagreement first, and you decide whether each one is right. Nothing is stored.
+                Upload images with the labels your team gave them. Stetho lists the labels it disagrees with, strongest disagreement first, and you decide on each one. Images are read in memory and never stored.
               </p>
             </div>
             <form onSubmit={onSubmit} {...drop.props} className="drop-target flex flex-[1_1_560px] flex-wrap items-end gap-4 border border-dashed border-faint p-5 transition-colors">
@@ -237,7 +244,7 @@ export default function AuditPage() {
           </section>
         )}
 
-        {metaError && <div className="mt-6"><Notice title="The API is not answering">{metaError} The sample set and the review need it; try again once it is running.</Notice></div>}
+        {metaError && <div className="mt-6"><Notice title="The API is not answering">{metaError} The sample set and the review need it. Try again once it is running.</Notice></div>}
         {error && <div className="mt-6"><Notice title="The images could not be read">{error}</Notice></div>}
         {busy && <p className="py-12 font-serif text-[20px] italic text-muted">Reading every image…</p>}
 
@@ -246,7 +253,7 @@ export default function AuditPage() {
             <section aria-label="Image set" className="flex flex-wrap items-end gap-x-10 gap-y-4 border-b border-rule pb-5 pt-7">
               <div className="min-w-0 flex-[1_1_360px]">
                 <h1 className="m-0 font-serif text-[36px] font-normal leading-tight">
-                  Stetho disagrees with {queries.length} {queries.length === 1 ? "label" : "labels"}; the other {rows.length - queries.length} agree.
+                  Stetho disagrees with {queries.length} {queries.length === 1 ? "label" : "labels"}. The other {rows.length - queries.length} agree.
                 </h1>
                 <p className="mb-0 mt-1.5 text-[15px] text-muted">
                   {result.n_images} images from {source}{demo && `, held back from training, with ${numberWord(Object.keys(PLANTED).length)} labels swapped on purpose`}.
@@ -258,19 +265,12 @@ export default function AuditPage() {
                 <div className="h-1 bg-rule" aria-hidden="true"><div className="h-1 bg-teal transition-[width] duration-300" style={{ width: `${queries.length ? (done / queries.length) * 100 : 100}%` }} /></div>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                <button type="button" onClick={toggleSound} aria-pressed={sound} className="btn btn-outline">
-                  <span aria-hidden="true" className="inline-flex h-3.5 items-end gap-[2px]">
-                    {[8, 14, 10].map((h, i) => <span key={i} className={`w-[2px] bg-current ${sound ? "anim-beat" : ""}`} style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
-                  </span>
-                  {sound ? "Stop the sound" : "Play the batch"}
-                </button>
-                <button type="button" onClick={() => window.print()} className={outline}>Print a summary</button>
                 <button type="button" onClick={exportCsv} className={solid}>Download corrected labels{unsaved && <span className="sr-only"> (answers not yet downloaded)</span>}</button>
               </div>
             </section>
 
             <section aria-labelledby="trace" className="pt-5">
-              <h2 id="trace" className="mb-2.5 mt-0 text-[14px] font-normal text-muted">The whole batch at a glance, in upload order. Taller bars mean stronger disagreement; select a red bar to open that image.{sound && " The teal ring follows the sound."}</h2>
+              <h2 id="trace" className="mb-2.5 mt-0 text-[14px] font-normal text-muted">The whole batch at a glance, in upload order. Taller bars mean stronger disagreement. Select a red bar to open that image.</h2>
               <Trace rows={rows} selected={cur?.index ?? null} beat={beat} onPick={pickByIndex} height={96} />
             </section>
 
@@ -307,7 +307,7 @@ export default function AuditPage() {
                     </div>
                   </div>
                   <p className="mb-0 mt-3 font-serif text-[17px] leading-normal">
-                    {!heatOn ? `Stetho reads ${organLower(cur.predicted_label)}, ${sure(cur.predicted_probability)}.`
+                    {!heatOn ? `Stetho sees ${organLower(cur.predicted_label)}, ${sure(cur.predicted_probability)}.`
                       : curHeat ? heatSentence(curHeat.predicted.name, curHeat.predicted.probability, curHeat.max_drop)
                       : "Hiding each small square in turn…"}
                   </p>
@@ -321,7 +321,7 @@ export default function AuditPage() {
                     <div className="anim-fade mb-5 border-y border-teal py-3">
                       <p className="m-0 text-[15px] font-medium text-teal-deep">All {queries.length} flagged {queries.length === 1 ? "image" : "images"} answered.</p>
                       <p className="mb-3 mt-1 text-[14px] leading-normal text-body">
-                        {saved ? "Your corrected labels are downloaded. You can still change an answer and download again." : "Download the corrected labels to keep your answers; they are not saved anywhere else."}
+                        {saved ? "Your corrected labels are downloaded. You can still change an answer and download again." : "Download the corrected labels to keep your answers. They are not saved anywhere else."}
                       </p>
                       <button type="button" onClick={exportCsv} className={saved ? outline : solid}>{saved ? "Download again" : "Download corrected labels"}</button>
                     </div>
@@ -330,11 +330,10 @@ export default function AuditPage() {
                   <p className="mb-0 mt-3.5 text-[16px] leading-normal">
                     Labelled <strong className="font-medium">{organLower(cur.given_label)}</strong>.{" "}
                     {cur.suspect_score > QUERY
-                      ? <span className="text-pen">{band(cur.suspect_score)}: Stetho reads {organLower(cur.predicted_label)}, {sure(cur.predicted_probability)}.</span>
+                      ? <span className="text-pen">{band(cur.suspect_score)}: Stetho sees {organLower(cur.predicted_label)}, {sure(cur.predicted_probability)}.</span>
                       : <span className="text-teal-deep">Stetho agrees.</span>}
                   </p>
-                  <p className="mb-0 mt-2 text-[15px] text-body">Liver check: {cur.liver_flag ? "marked as liver" : "not marked as liver"}.</p>
-<div className="mt-5"><Readings top={cur.top} /></div>
+                  <div className="mt-5"><Readings top={cur.top} /></div>
                   <div className="mt-5 flex flex-col gap-2.5">
                     <button type="button" onClick={() => decide("kept")} className="btn btn-outline min-h-12 justify-between text-[16px]">Yes, keep {organLower(cur.given_label)}<Kbd>K</Kbd></button>
                     <div className="flex gap-2">
@@ -351,36 +350,65 @@ export default function AuditPage() {
                     <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                       <dt className="text-muted">Disagreement score</dt><dd className="m-0 font-mono">{cur.suspect_score.toFixed(3)}</dd>
                       <dt className="text-muted">p(given label)</dt><dd className="m-0 font-mono">{cur.given_probability.toFixed(3)}</dd>
+                      <dt className="text-muted">Liver check</dt><dd className="m-0">{cur.liver_flag ? "marked as liver" : "not marked as liver"}</dd>
                       <dt className="text-muted">p(liver)</dt><dd className="m-0 font-mono">{cur.liver_probability.toFixed(3)}{meta && ` (marked at ≥ ${meta.organ.liver_threshold.toFixed(3)})`}</dd>
                     </dl>
-                    <p className="mb-0 mt-2">The disagreement score is 1 − p(given label) from the CNN. Above {QUERY} the label is flagged; above {STRONG} the disagreement is called strong (a display choice, not a tuned threshold).</p>
+                    <p className="mb-0 mt-2">The disagreement score is 1 − p(given label) from the CNN. Above {QUERY} the label is flagged. Above {STRONG} the disagreement is called strong, which is a display choice and not a tuned threshold.</p>
                     {curHeat && <p className="mb-0 mt-2">{heatMethod(curHeat.predicted.name, curHeat.max_drop)}</p>}
                   </Details>
                 </section>
               )}
             </div>
 
-            <section aria-labelledby="cm" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
-              <div className="flex-[1_1_280px]">
-                <h2 id="cm" className="mb-2.5 mt-0 font-serif text-[26px] font-normal">Where your labels and Stetho differ</h2>
-                <p className="m-0 text-[15px] leading-relaxed text-body">Each row is a label your team gave; each column is what Stetho reads. Teal squares agree. Select a red square to list only those images.</p>
-              </div>
-              <div className="min-w-0 flex-[999_1_480px]">
-                <ConfusionGrid rows={rows} active={filter} onFilter={(g, p) => {
-                  const on = filter?.[0] === g && filter?.[1] === p;
-                  setFilter(on ? null : [g, p]);
-                  const f = rows.find((r) => r.given_label === g && r.predicted_label === p);
-                  if (!on && f) setSel(f.file);
-                }} />
-              </div>
-            </section>
+            <section aria-labelledby="more" className="mt-12 border-t border-ink">
+              <h2 id="more" className="m-0">
+                <button type="button" onClick={() => toggleMore()} aria-expanded={more} aria-controls="more-tools"
+                  className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-0 py-3 text-left font-serif text-[24px] font-normal text-ink hover:text-teal-deep">
+                  <svg width="14" height="14" viewBox="0 0 10 10" aria-hidden="true" className={`shrink-0 transition-transform ${more ? "rotate-90" : ""}`}>
+                    <path d="M3 1.5L7 5L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  More ways to look at this batch
+                </button>
+              </h2>
+              {!more && <p className="m-0 pb-2 pl-[26px] text-[15px] text-muted">Hear the batch, print a summary, see where your labels and Stetho differ, and test noise reduction.</p>}
+              {more && (
+                <div id="more-tools" className="anim-fade pb-4">
+                  <div className="flex flex-wrap gap-2.5 pl-[26px] pt-1">
+                    <button type="button" onClick={toggleSound} aria-pressed={sound} className="btn btn-outline">
+                      <span aria-hidden="true" className="inline-flex h-3.5 items-end gap-[2px]">
+                        {[8, 14, 10].map((h, i) => <span key={i} className={`w-[2px] bg-current ${sound ? "anim-beat" : ""}`} style={{ height: h, animationDelay: `${i * 0.2}s` }} />)}
+                      </span>
+                      {sound ? "Stop the sound" : "Play the batch"}
+                    </button>
+                    <button type="button" onClick={() => window.print()} className={outline}>Print a summary</button>
+                  </div>
+                  {sound && <p className="mb-0 mt-2 pl-[26px] text-[13px] text-muted">Each beat is one image, in upload order. The teal ring on the bars above follows the sound.</p>}
 
-            <section aria-labelledby="dn" className="mt-12 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
-              <div className="flex-[1_1_280px]">
-                <h2 id="dn" ref={denoiseHeading} tabIndex={-1} className="mb-2.5 mt-0 scroll-mt-6 font-serif text-[26px] font-normal focus:outline-none">Does noise reduction change the reading?</h2>
-                <p className="m-0 text-[15px] leading-relaxed text-body">Grain is added to the selected image, then reduced again. Drag across the image to compare.</p>
-              </div>
-              <div className="min-w-0 flex-[999_1_480px]"><DenoiseFigure source={denoiseSource} n={1} /></div>
+                  <div className="mt-10 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
+                    <div className="flex-[1_1_280px]">
+                      <h3 id="cm" className="mb-2.5 mt-0 font-serif text-[22px] font-normal">Where your labels and Stetho differ</h3>
+                      <p className="m-0 text-[15px] leading-relaxed text-body">Each row is a label your team gave. Each column is Stetho&apos;s answer. Teal squares agree. Select a red square to list only those images.</p>
+                    </div>
+                    <div className="min-w-0 flex-[999_1_480px]">
+                      <ConfusionGrid rows={rows} active={filter} onFilter={(g, p) => {
+                        const on = filter?.[0] === g && filter?.[1] === p;
+                        setFilter(on ? null : [g, p]);
+                        const f = rows.find((r) => r.given_label === g && r.predicted_label === p);
+                        if (!on && f) setSel(f.file);
+                      }} />
+                    </div>
+                  </div>
+
+                  <div className="mt-10 flex flex-wrap items-start gap-x-14 gap-y-6 border-t border-rule pt-6">
+                    <div className="flex-[1_1_280px]">
+                      <h3 id="dn" ref={denoiseHeading} tabIndex={-1} className="mb-2.5 mt-0 scroll-mt-6 font-serif text-[22px] font-normal focus:outline-none">Does noise reduction change the answer?</h3>
+                      <p className="m-0 text-[15px] leading-relaxed text-body">Grain is added to the selected image, then reduced again. Drag across the image to compare.</p>
+                      {cur && <button type="button" onClick={() => tryDenoise(cur.image)} className="btn btn-outline mt-4">Test it on the selected image</button>}
+                    </div>
+                    <div className="min-w-0 flex-[999_1_480px]"><DenoiseFigure source={denoiseSource} n={1} /></div>
+                  </div>
+                </div>
+              )}
             </section>
           </>
         )}
@@ -403,7 +431,7 @@ function QueueRow({ r, on, d, planted, onPick }: { r: AuditRow; on: boolean; d?:
         <img src={r.image} alt="" className="px block h-12 w-12 bg-viewer" />
         <span className="min-w-0">
           <span className="block text-[15px]">Labelled {organLower(r.given_label)}</span>
-          <span className="block text-[14px] text-body">Stetho reads {organLower(r.predicted_label)}, {sure(r.predicted_probability)}</span>
+          <span className="block text-[14px] text-body">Read as {organLower(r.predicted_label)}, {sure(r.predicted_probability)}</span>
           <span className={`block text-[13px] ${d?.kind === "amended" ? "text-pen" : d ? "text-ink" : isFlagged ? "text-pen" : "text-muted"}`}>
             {band(r.suspect_score)}{status && ` · ${status}`}{planted && <span className="text-muted"> · swapped on purpose</span>}
           </span>

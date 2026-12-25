@@ -71,16 +71,16 @@ export default function ModelCard() {
     <main className="mx-auto max-w-[1200px] px-4 pb-24 sm:px-8">
       <div className="flex flex-wrap items-end gap-x-16 gap-y-5 border-b border-ink pb-8 pt-12">
         <h1 className="m-0 flex-[1_1_420px] font-serif text-[clamp(40px,5vw,64px)] font-normal leading-none">About the models</h1>
-        <p className="m-0 flex-[1_1_420px] font-serif text-[20px] leading-normal text-body">What Stetho is made of, how often it is right, and when not to trust it. Every figure comes from the project&apos;s results file.</p>
+        <p className="m-0 flex-[1_1_420px] font-serif text-[20px] leading-normal text-body">How Stetho was built and tested. Every figure on this page comes from the project&apos;s results file.</p>
       </div>
       {error && <div className="mt-6"><Notice title="The API is not answering">{error}</Notice></div>}
       {!meta && !error && <p className="py-10 font-serif text-[20px] italic text-muted">Loading the results…</p>}
 
       {meta && (
         <>
-          <section aria-labelledby="ms" className={section}>
-            <h2 id="ms" className={`${h2} flex-[1_1_300px]`}>The four tools</h2>
-            <dl className="m-0 grid min-w-0 flex-[999_1_560px] grid-cols-[minmax(120px,200px)_minmax(0,1fr)] text-[16px] leading-relaxed">
+          <section aria-labelledby="ms" className="border-b border-rule py-12">
+            <h2 id="ms" className="mb-6 mt-0 font-serif text-[26px] font-normal leading-tight">The four tools</h2>
+            <dl className="m-0 grid max-w-[900px] grid-cols-[minmax(120px,200px)_minmax(0,1fr)] text-[16px] leading-relaxed">
               {[
                 ["Organ reader", `Looks at a small CT crop and says which of ${numberWord(meta.organ.classes.length)} organs it shows, and how sure it is. Every flag on this site comes from it.`],
                 ["Liver check", `The same reader, set to mark an image as liver only when it is very sure. It finds about ${Math.round(meta.organ.liver_validation.recall * 100)} in 100 liver images${meta.organ.liver_validation.precision >= 1 ? ", and every image it marked was liver" : ""}.`],
@@ -145,16 +145,16 @@ export default function ModelCard() {
             </section>
           )}
 
-          <section aria-labelledby="lim" className="border-b border-rule py-12">
+          <section aria-labelledby="lim" className="scroll-mt-6 border-b border-rule py-12">
             <h2 id="lim" className={`${h2} mb-5`}>When not to trust it</h2>
             <ol className="m-0 pl-6 font-serif text-[18px] leading-normal [column-gap:64px] [columns:2_380px]">
-              <li className="mb-3.5 break-inside-avoid"><strong>Not for diagnosis or patient care.</strong> Stetho checks dataset labels and must not inform any decision about a patient.</li>
-              {cnn?.test_accuracy != null && <li className="mb-3.5 break-inside-avoid">It is wrong on about {Math.round(100 - cnn.test_accuracy * 100)} in 100 new images. A flag means look again, not that the label is wrong.</li>}
+              <li className="mb-3.5 break-inside-avoid"><strong>Not for diagnosis or patient care.</strong> Stetho checks dataset labels. It must not inform any decision about a patient.</li>
+              {cnn?.test_accuracy != null && <li className="mb-3.5 break-inside-avoid">It is wrong on about {Math.round(100 - cnn.test_accuracy * 100)} in 100 new images. Every flag needs a person to look at the image.</li>}
               <li className="mb-3.5 break-inside-avoid">It only knows small 28 × 28 pixel crops centred on one organ, from a public research set. Full slices, other scanners or other crops are outside what it has seen.</li>
               <li className="mb-3.5 break-inside-avoid">Left and right follow the research dataset&apos;s labels. Check them against your own convention before trusting a left/right flag.</li>
-              <li className="mb-3.5 break-inside-avoid">The chest X-ray tool is weak. Its suggestions are prompts to look, never findings.</li>
+              <li className="mb-3.5 break-inside-avoid">The chest X-ray tool is weak. Treat its suggestions as prompts to look at the X-ray again.</li>
               <li className="mb-3.5 break-inside-avoid">Noise reduction learned only artificial grain and can make a clean image read worse.</li>
-              <li className="mb-3.5 break-inside-avoid">Images are read in memory and never stored. Do not upload images of real patients.</li>
+              <li className="mb-3.5 break-inside-avoid">Do not upload images of real patients.</li>
             </ol>
           </section>
 

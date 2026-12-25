@@ -42,7 +42,7 @@ export default function DenoiseFigure({ source, n = 4 }: { source: Blob | null; 
       Stetho reads the original as {organLower(clean.predicted.name)}, the grainy version as {organLower(noisy.predicted.name)} and the cleaned-up version as {organLower(den.predicted.name)}.
       {" "}{same ? "Noise reduction did not change the reading." : backToClean ? "Noise reduction brought back the original reading." : "Noise reduction changed the reading, but not back to the original."}
       {" "}Chance it is liver: original {pct(clean.liver.probability)}, grainy {pct(noisy.liver.probability)}, cleaned up {pct(den.liver.probability)}.
-      {" "}The tool learned only this kind of artificial grain; on an image that is already clean it can make the reading worse.
+      {" "}The tool learned only this kind of artificial grain. On an image that is already clean, it can make the answer worse.
     </>}>
       <div className="flex flex-wrap gap-5">
         <div className="max-w-[240px] flex-[1_1_180px]">
